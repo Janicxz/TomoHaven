@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TomoHaven dashboard layout v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "template",
+    "profile",
+    "monitor",
+    "first",
+    "second",
+    "third",
+    "split",
+    "scale"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "template": {
+      "enum": [
+        "Sidekick columns",
+        "Center stage",
+        "Utility only"
+      ]
+    },
+    "profile": {
+      "enum": [
+        "Everyday",
+        "Gaming",
+        "Work / Study",
+        "Programmer",
+        "Relax"
+      ]
+    },
+    "monitor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 512
+    },
+    "first": {
+      "enum": [
+        "System overview",
+        "Clock and timer",
+        "Companion",
+        "Empty"
+      ]
+    },
+    "second": {
+      "enum": [
+        "System overview",
+        "Clock and timer",
+        "Companion",
+        "Empty"
+      ]
+    },
+    "third": {
+      "enum": [
+        "System overview",
+        "Clock and timer",
+        "Companion",
+        "Empty"
+      ]
+    },
+    "split": {
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 0.75
+    },
+    "scale": {
+      "type": "number",
+      "minimum": 0.75,
+      "maximum": 1.5
+    }
+  }
+}
