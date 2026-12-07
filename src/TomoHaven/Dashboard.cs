@@ -17,6 +17,7 @@ internal sealed class Dashboard : Window
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock reactionText = new() { FontSize = 20 };
     private readonly Image companion = new() { Width = 224, Height = 160, Stretch = Stretch.Uniform };
+    private readonly LocalTimeWidgets localTime = new();
     private readonly Reaction reaction = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly ComboBox displays = new() { MinWidth = 250, Margin = new Thickness(0, 4, 0, 10) };
@@ -64,6 +65,8 @@ internal sealed class Dashboard : Window
         AddButton(buttons, "_Hide to tray", Hide);
         AddButton(buttons, "E_xit", () => Application.Current.Shutdown());
         panel.Children.Add(buttons);
+        panel.Children.Add(new Expander { Header = "Clock, calendar and timer", Content = localTime,
+            IsExpanded = true, Margin = new Thickness(0, 20, 0, 0) });
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         SourceInitialized += (_, _) =>
@@ -197,6 +200,8 @@ internal sealed class Dashboard : Window
         companion.Opacity = active ? 0.65 : 1;
         reactionText.Text = active ? "Companion reaction: hello!" : "Companion idle";
     }
+
+    internal bool LocalTimeRendered => localTime.IsLive;
 
     internal bool ReactionRendered => companion.Source is not null && reactionText.Text == "Companion reaction: hello!";
 }
