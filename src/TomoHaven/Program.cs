@@ -17,6 +17,7 @@ internal static class Program
         app.MainWindow = dashboard;
         using var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Show / hide dashboard", null, (_, _) => dashboard.Toggle());
+        dashboard.AddProfileTrayMenu(menu);
         menu.Items.Add("Exit TomoHaven", null, (_, _) => app.Shutdown());
         using var tray = new Forms.NotifyIcon
         {
@@ -76,6 +77,23 @@ internal static class Program
             var root = Path.Combine(Path.GetTempPath(), "TomoHaven-layout-tests-" + Guid.NewGuid().ToString("N"));
             try
             {
+                var profiles = new ProfileFiles(root);
+                var defaults = profiles.Read().Data;
+                Check(defaults.IsValid() && ProfileDocument.Next("Relax") == "Everyday", "built-in profiles and cycle wrap");
+                Check(ProfileDocument.Shortcut(defaults.CycleKey) == "Ctrl+Shift+F11", "cycle shortcut label");
+                var ownAction = new QuickAction("Open example", "Website", "https://example.com");
+                var changed = defaults with { Entries = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Select(defaults.Entries,
+                    x => x.Name == "Gaming" ? x with { Actions = [ownAction] } : x)), CycleKey = ProfileDocument.Keys[0] };
+                profiles.Save(changed);
+                var restored = profiles.Read().Data;
+                Check(restored.CycleKey == 0x77 && restored.Get("Gaming").Actions[0] == ownAction, "profile action and remap persistence");
+                Check(!QuickAction.IsSafeTarget("Website", "file:///C:/Windows") &&
+                    !QuickAction.IsSafeTarget("Website", "https://name:password@example.com") &&
+                    !QuickAction.IsSafeTarget("File", @"C:\Users\Public\run.cmd") &&
+                    !QuickAction.IsSafeTarget("Folder", @"\\host\share") &&
+                    QuickAction.IsSafeTarget("App", @"C:\Windows\notepad.exe"), "trusted action types only");
+                File.WriteAllText(Path.Combine(root, "profiles.json"), "[]");
+                Check(profiles.Read().Message is not null && profiles.Read().Data.IsValid(), "corrupt profiles fall back safely");
                 var files = new LayoutFiles(root);
                 Check(files.Startup().IsFirstRun, "fresh layout prompts setup");
                 var layout = LayoutDocument.Preset("Utility only") with { Profile = "Gaming", Monitor = "interface:remote" };
@@ -106,6 +124,7 @@ internal static class Program
                     {
                         Check(dashboard.IsVisible && dashboard.WindowStyle == WindowStyle.None && !dashboard.Topmost,
                             "dashboard startup");
+                        Check(dashboard.ProfilesRendered, "profile picker and quick actions rendered");
                         Check(dashboard.LayoutRendered, "preset layout rendered");
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
                         dashboard.Trigger();
@@ -122,7 +141,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, and profile validation." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

@@ -49,6 +49,7 @@ internal sealed partial class Dashboard : Window
             source.AddHook(HandleMessage);
             if (!smoke) registered = WindowsNative.RegisterHotKey(source.Handle, ToggleId,
                 WindowsNative.HotkeyModifiers, WindowsNative.ToggleKey);
+            RegisterProfileKey();
             status.Text = registered ? "Ctrl+Shift+F12 toggles the dashboard." :
                 "Hotkey unavailable. Use the tray icon to show or hide the dashboard.";
         };
@@ -72,6 +73,7 @@ internal sealed partial class Dashboard : Window
             timer.Stop();
             if (source is { IsDisposed: false })
             {
+                UnregisterProfileKey();
                 if (registered) WindowsNative.UnregisterHotKey(source.Handle, ToggleId);
                 source.RemoveHook(HandleMessage);
             }
@@ -104,6 +106,11 @@ internal sealed partial class Dashboard : Window
         {
             handled = true;
             Dispatcher.BeginInvoke(new Action(Toggle));
+        }
+        else if (message == WindowsNative.HotkeyMessage && wParam.ToInt32() == CycleId && cycleRegistered)
+        {
+            handled = true;
+            Dispatcher.BeginInvoke(new Action(CycleProfile));
         }
         else if (message == WindowsNative.DisplayChange)
         {
