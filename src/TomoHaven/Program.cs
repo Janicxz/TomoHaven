@@ -56,6 +56,23 @@ internal static class Program
                 && WindowsNative.CpuPercent((100, 200), (90, 300)) is null, "CPU math");
             Check(WindowsNative.Cpu() is not null && WindowsNative.Memory() is <= 100, "native CPU/RAM");
 
+            var boundary = new DateOnly(2027, 1, 1);
+            Check(LocalTime.IsoWeek(boundary) == "2026-W53" &&
+                LocalTime.MonthStart(boundary, DayOfWeek.Monday) == new DateOnly(2026, 12, 28), "ISO week/year and Monday-first");
+            var eastern = TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time");
+            var beforeDst = new DateTimeOffset(2026, 3, 8, 6, 59, 0, TimeSpan.Zero);
+            Check(LocalTime.InZone(beforeDst, eastern).Hour == 1 &&
+                LocalTime.InZone(beforeDst.AddMinutes(1), eastern).Hour == 3, "time zone DST transition");
+            var eventDates = new AgendaDate("Test", boundary, boundary.AddDays(1));
+            Check(eventDates.IsOn(boundary) && eventDates.IsOn(boundary.AddDays(1))
+                && !eventDates.IsOn(boundary.AddDays(2)), "multi-day inclusive agenda");
+            var countdown = new Countdown();
+            countdown.Start(TimeSpan.FromMinutes(5), TimeSpan.Zero);
+            countdown.Pause(TimeSpan.FromMinutes(2));
+            Check(countdown.Remaining(TimeSpan.FromMinutes(10)) == TimeSpan.FromMinutes(3), "paused timer");
+            countdown.Resume(TimeSpan.FromMinutes(10));
+            Check(countdown.Remaining(TimeSpan.FromMinutes(13)) == TimeSpan.Zero, "resumed timer completion");
+
             var dashboard = new Dashboard(smoke: true);
             app.MainWindow = dashboard;
             Exception? failure = null;
@@ -66,6 +83,7 @@ internal static class Program
                     {
                         Check(dashboard.IsVisible && dashboard.WindowStyle == WindowStyle.None && !dashboard.Topmost,
                             "dashboard startup");
+                        Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
                         dashboard.Trigger();
                         Check(dashboard.ReactionRendered, "synthetic event rendered");
                         dashboard.Toggle();
@@ -80,7 +98,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, and countdown." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)
