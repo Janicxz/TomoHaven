@@ -21,9 +21,9 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - name: Publish self-contained Windows x64 build
+      - name: Publish Windows x64 build
         shell: pwsh
-        run: dotnet publish src/TomoHaven/TomoHaven.csproj -c Release -r win-x64 --self-contained true -o artifacts/app
+        run: dotnet publish src/TomoHaven/TomoHaven.csproj -c Release -r win-x64 --self-contained false -o artifacts/app
       - name: Test the published WPF executable
         shell: pwsh
         run: |
@@ -45,11 +45,16 @@ jobs:
           New-Item -ItemType Directory -Path artifacts/dist | Out-Null
           $sha = git rev-parse HEAD
           "Commit: $sha" | Set-Content artifacts/app/BUILD.txt
-          Copy-Item README.md artifacts/app/README.md
+          Copy-Item README.md, LICENSE artifacts/app/
+          $source = "TomoHaven-source-$sha.zip"
+          git archive --format=zip --output="artifacts/dist/$source" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not archive source.' }
           $zip = "TomoHaven-win-x64-$sha.zip"
           Compress-Archive -Path artifacts/app/* -DestinationPath "artifacts/dist/$zip"
-          $hash = (Get-FileHash "artifacts/dist/$zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $zip" | Set-Content artifacts/dist/SHA256SUMS.txt
+          $zip, $source | ForEach-Object {
+            $hash = (Get-FileHash "artifacts/dist/$_" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $_"
+          } | Set-Content artifacts/dist/SHA256SUMS.txt
           Copy-Item artifacts/smoke.txt artifacts/dist/smoke.txt
       - uses: actions/upload-artifact@v4
         with:
