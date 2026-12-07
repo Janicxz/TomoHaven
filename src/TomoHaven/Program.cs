@@ -73,6 +73,29 @@ internal static class Program
             countdown.Resume(TimeSpan.FromMinutes(10));
             Check(countdown.Remaining(TimeSpan.FromMinutes(13)) == TimeSpan.Zero, "resumed timer completion");
 
+            var root = Path.Combine(Path.GetTempPath(), "TomoHaven-layout-tests-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var files = new LayoutFiles(root);
+                Check(files.Startup().IsFirstRun, "fresh layout prompts setup");
+                var layout = LayoutDocument.Preset("Utility only") with { Profile = "Gaming", Monitor = "interface:remote" };
+                files.Save(layout);
+                Check(files.Startup() is var loaded && loaded.Layout == layout && !loaded.IsFirstRun, "layout roundtrip");
+                File.WriteAllText(files.PathName, "{ invalid");
+                Check(files.Read().Warning is not null && files.Startup().Layout == layout, "invalid layout recovers last good");
+                Check(!(layout with { Third = layout.First }).IsValid() && !(layout with { Scale = double.NaN }).IsValid(),
+                    "duplicate slots and invalid proportions rejected");
+                WindowsNative.Display primary = new("interface:primary", "Primary", null, true);
+                WindowsNative.Display remote = new("interface:remote", "Remote", null);
+                Check(WindowsNative.ResolveDisplay([remote, primary], layout.Monitor) == remote
+                    && WindowsNative.ResolveDisplay([primary], layout.Monitor) == primary
+                    && WindowsNative.ResolveDisplay([primary, remote], layout.Monitor) == remote, "monitor identity and reconnect fallback");
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            }
+
             var dashboard = new Dashboard(smoke: true);
             app.MainWindow = dashboard;
             Exception? failure = null;
@@ -83,6 +106,7 @@ internal static class Program
                     {
                         Check(dashboard.IsVisible && dashboard.WindowStyle == WindowStyle.None && !dashboard.Topmost,
                             "dashboard startup");
+                        Check(dashboard.LayoutRendered, "preset layout rendered");
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
                         dashboard.Trigger();
                         Check(dashboard.ReactionRendered, "synthetic event rendered");
@@ -98,7 +122,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, and countdown." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

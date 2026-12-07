@@ -13,9 +13,38 @@ internal static class WindowsNative
     internal const uint HotkeyModifiers = 0x0002 | 0x0004 | 0x4000; // Ctrl+Shift, no repeats
     internal const uint ToggleKey = 0x7b; // F12
 
-    internal static Forms.Screen? ResolveDisplay(Forms.Screen[] screens, string? preferred) =>
-        screens.FirstOrDefault(s => s.DeviceName == preferred)
+    internal sealed record Display(string? Id, string Label, Forms.Screen? Screen, bool Primary = false);
+
+    internal static Display[] Displays() => Forms.Screen.AllScreens.Select(screen =>
+    {
+        var monitor = new DisplayDevice { Size = (uint)Marshal.SizeOf<DisplayDevice>() };
+        string? path = EnumDisplayDevices(screen.DeviceName, 0, ref monitor, 1)
+            ? monitor.Id : null; // EDD_GET_DEVICE_INTERFACE_NAME
+        string id = string.IsNullOrWhiteSpace(path) ? "gdi:" + screen.DeviceName : "interface:" + path;
+        string label = string.IsNullOrWhiteSpace(monitor.Description) ? screen.DeviceName
+            : $"{monitor.Description} ({screen.DeviceName})";
+        if (screen.Primary) label += " · primary";
+        return new Display(id, label, screen, screen.Primary);
+    }).ToArray();
+
+    internal static Display? ResolveDisplay(Display[] screens, string? preferred) =>
+        (preferred is null ? null : screens.FirstOrDefault(s => string.Equals(s.Id, preferred, StringComparison.OrdinalIgnoreCase)))
         ?? screens.FirstOrDefault(s => s.Primary) ?? screens.FirstOrDefault();
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DisplayDevice
+    {
+        public uint Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public uint State;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "EnumDisplayDevicesW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplayDevices(string adapter, uint number, ref DisplayDevice device, uint flags);
 
     internal static bool Place(nint window, Rectangle area) =>
         SetWindowPos(window, 0, area.X, area.Y, area.Width, area.Height, 0x0004 | 0x0010); // no z-order / activation

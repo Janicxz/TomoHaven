@@ -1,17 +1,15 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 
 namespace TomoHaven;
 
-internal sealed class Dashboard : Window
+internal sealed partial class Dashboard : Window
 {
     private readonly TextBlock metrics = new() { FontSize = 24 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
@@ -20,12 +18,8 @@ internal sealed class Dashboard : Window
     private readonly LocalTimeWidgets localTime = new();
     private readonly Reaction reaction = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly ComboBox displays = new() { MinWidth = 250, Margin = new Thickness(0, 4, 0, 10) };
     private readonly bool smoke;
     private (ulong Idle, ulong Total)? lastCpu;
-    private string? preferredDisplay;
-    private string[] displayedDevices = [];
-    private bool syncingDisplays;
     private Drawing.Rectangle? applied;
     private HwndSource? source;
     private bool registered;
@@ -45,29 +39,9 @@ internal sealed class Dashboard : Window
         using (var stock = Pose.StockPng()) companion.Source = Pose.Load(stock);
         RenderOptions.SetBitmapScalingMode(companion, BitmapScalingMode.NearestNeighbor);
         var panel = new StackPanel { Margin = new Thickness(28) };
-        panel.Children.Add(new TextBlock { Text = "TomoHaven", FontSize = 38, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(new TextBlock { Text = "M0 · Dashboard prototype", FontSize = 16, Margin = new Thickness(0, 0, 0, 16) });
-        panel.Children.Add(metrics);
-        panel.Children.Add(new Label { Content = "_Monitor", Target = displays });
-        panel.Children.Add(displays);
-        displays.SelectionChanged += (_, _) =>
-        {
-            if (syncingDisplays || displays.SelectedItem is not string name) return;
-            preferredDisplay = name;
-            PlaceOnDisplay();
-        };
-        panel.Children.Add(status);
-        panel.Children.Add(companion);
-        panel.Children.Add(reactionText);
-        var buttons = new WrapPanel();
-        AddButton(buttons, "_Open PNG", Import);
-        AddButton(buttons, "_Test reaction", Trigger);
-        AddButton(buttons, "_Hide to tray", Hide);
-        AddButton(buttons, "E_xit", () => Application.Current.Shutdown());
-        panel.Children.Add(buttons);
-        panel.Children.Add(new Expander { Header = "Clock, calendar and timer", Content = localTime,
-            IsExpanded = true, Margin = new Thickness(0, 20, 0, 0) });
-        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        InitLayout(panel);
+        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
 
         SourceInitialized += (_, _) =>
         {
@@ -117,6 +91,7 @@ internal sealed class Dashboard : Window
         if (IsVisible && WindowState != WindowState.Minimized) Hide();
         else
         {
+            displayRefreshAt = default;
             WindowState = WindowState.Normal;
             Show();
             PlaceOnDisplay();
@@ -130,29 +105,24 @@ internal sealed class Dashboard : Window
             handled = true;
             Dispatcher.BeginInvoke(new Action(Toggle));
         }
-        else if (message == WindowsNative.DisplayChange && IsVisible)
-            Dispatcher.BeginInvoke(new Action(PlaceOnDisplay));
+        else if (message == WindowsNative.DisplayChange)
+        {
+            displayRefreshAt = default;
+            if (IsVisible) Dispatcher.BeginInvoke(new Action(PlaceOnDisplay));
+        }
         return IntPtr.Zero;
     }
 
     private void PlaceOnDisplay()
     {
         if (source is not { IsDisposed: false }) return;
-        var screens = Forms.Screen.AllScreens;
-        var screen = WindowsNative.ResolveDisplay(screens, preferredDisplay);
-        var names = screens.Select(s => s.DeviceName).ToArray();
-        syncingDisplays = true;
-        try
+        var now = DateTimeOffset.UtcNow;
+        if (now >= displayRefreshAt)
         {
-            if (!names.SequenceEqual(displayedDevices))
-            {
-                displays.ItemsSource = names;
-                displayedDevices = names;
-            }
-            displays.SelectedItem = screen?.DeviceName;
+            availableDisplays = WindowsNative.Displays();
+            displayRefreshAt = now.AddSeconds(5);
         }
-        finally { syncingDisplays = false; }
-
+        var screen = WindowsNative.ResolveDisplay(availableDisplays, layout.Monitor)?.Screen;
         if (screen is not null && screen.WorkingArea is var area && area.Width > 0 && area.Height > 0
             && applied != area && WindowsNative.Place(source.Handle, area))
             applied = area;
