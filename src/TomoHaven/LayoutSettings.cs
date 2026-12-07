@@ -1,0 +1,141 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+
+namespace TomoHaven;
+
+internal sealed class LayoutSettings : Window
+{
+    private readonly ComboBox templates = new();
+    private readonly ComboBox profiles = new();
+    private readonly ComboBox displays = new();
+    private readonly ComboBox[] slots = [new(), new(), new()];
+    private readonly Slider split = new() { Minimum = 0.25, Maximum = 0.75, TickFrequency = 0.05, IsSnapToTickEnabled = true, SmallChange = 0.05 };
+    private readonly Slider scale = new() { Minimum = 0.75, Maximum = 1.5, TickFrequency = 0.05, IsSnapToTickEnabled = true, SmallChange = 0.05 };
+    private readonly TextBlock warning = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) };
+    private readonly LayoutFiles files;
+    private readonly LayoutDocument original;
+    private bool filling;
+
+    internal LayoutDocument? Saved { get; private set; }
+
+    internal LayoutSettings(LayoutFiles files, LayoutDocument layout, WindowsNative.Display[] monitors, bool firstRun)
+    {
+        this.files = files;
+        original = layout;
+        Title = firstRun ? "Set up TomoHaven" : "Dashboard layout";
+        Width = 480;
+        Height = 670;
+        MinHeight = 350;
+        ShowInTaskbar = false;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(new TextBlock
+        {
+            Text = firstRun ? "Pick a display, a starter profile and a layout. No account needed. Choose Utility only if you prefer no companion."
+                : "Each widget can appear in one slot. Changes take effect when saved.",
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
+        });
+        Setup(panel, "_Monitor", displays);
+        Setup(panel, "_Starter profile", profiles);
+        Setup(panel, "_Template", templates);
+        for (int i = 0; i < slots.Length; i++)
+        {
+            slots[i].ItemsSource = LayoutDocument.Widgets;
+            Setup(panel, $"Slot _{i + 1}", slots[i]);
+        }
+        Setup(panel, "First _column width (25–75%)", split);
+        Setup(panel, "_Widget scale (75–150%)", scale);
+
+        displays.DisplayMemberPath = nameof(WindowsNative.Display.Label);
+        displays.SelectedValuePath = nameof(WindowsNative.Display.Id);
+        var rows = monitors.Prepend(new WindowsNative.Display(null, "Primary display (automatic)", null));
+        if (layout.Monitor is not null && monitors.All(x => x.Id != layout.Monitor))
+            rows = rows.Append(new WindowsNative.Display(layout.Monitor, "Saved display (currently disconnected)", null));
+        displays.ItemsSource = rows.ToArray();
+        templates.ItemsSource = LayoutDocument.Templates;
+        profiles.ItemsSource = LayoutDocument.Profiles;
+        templates.SelectionChanged += (_, _) =>
+        {
+            if (!filling && templates.SelectedItem is string name) FillSlots(LayoutDocument.Preset(name));
+        };
+        AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Polite);
+        panel.Children.Add(warning);
+
+        var actions = new WrapPanel();
+        panel.Children.Add(actions);
+        AddButton(actions, firstRun ? "_Finish setup" : "_Save", () => Save(ReadForm()), isDefault: true);
+        if (firstRun) AddButton(actions, "Use _defaults", () => Save(LayoutDocument.Preset("Sidekick columns")));
+        else AddButton(actions, "_Reset template", () => Fill(LayoutDocument.Preset("Sidekick columns")));
+        AddButton(actions, "_Cancel", () => DialogResult = false, isCancel: true);
+        Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Fill(layout);
+    }
+
+    private static void Setup(Panel panel, string title, Control control)
+    {
+        panel.Children.Add(new Label { Content = title, Target = control });
+        AutomationProperties.SetName(control, title.Replace("_", ""));
+        panel.Children.Add(control);
+    }
+
+    private static void AddButton(Panel panel, string title, Action run, bool isDefault = false, bool isCancel = false)
+    {
+        var button = new Button { Content = title, IsDefault = isDefault, IsCancel = isCancel,
+            Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 5, 6, 0) };
+        if (!isCancel) button.Click += (_, _) => run();
+        panel.Children.Add(button);
+    }
+
+    private void Fill(LayoutDocument value)
+    {
+        filling = true;
+        try
+        {
+            profiles.SelectedItem = value.Profile;
+            templates.SelectedItem = value.Template;
+            var choice = ((WindowsNative.Display[])displays.ItemsSource).FirstOrDefault(d => d.Id == value.Monitor);
+            displays.SelectedItem = choice ?? ((WindowsNative.Display[])displays.ItemsSource)[0];
+            FillSlots(value);
+            scale.Value = value.Scale;
+        }
+        finally { filling = false; }
+    }
+
+    private void FillSlots(LayoutDocument value)
+    {
+        slots[0].SelectedItem = value.First;
+        slots[1].SelectedItem = value.Second;
+        slots[2].SelectedItem = value.Third;
+        split.Value = value.Split;
+        split.IsEnabled = value.Template == "Sidekick columns";
+    }
+
+    private LayoutDocument ReadForm() => original with
+    {
+        Template = (string)templates.SelectedItem, Profile = (string)profiles.SelectedItem,
+        Monitor = (displays.SelectedItem as WindowsNative.Display)?.Id,
+        First = (string)slots[0].SelectedItem, Second = (string)slots[1].SelectedItem, Third = (string)slots[2].SelectedItem,
+        Scale = scale.Value, Split = split.Value
+    };
+
+    private void Save(LayoutDocument value)
+    {
+        if (!value.IsValid())
+        {
+            warning.Text = "Choose at least one widget and use each widget only once.";
+            return;
+        }
+        try
+        {
+            files.Save(value);
+            Saved = value;
+            DialogResult = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { warning.Text = "Could not save your layout. Your current layout has not changed."; }
+    }
+}
