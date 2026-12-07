@@ -1,0 +1,64 @@
+name: Windows build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish Windows x64 build
+        shell: pwsh
+        run: dotnet publish src/TomoHaven/TomoHaven.csproj -c Release -r win-x64 --self-contained false -o artifacts/app
+      - name: Test the published WPF executable
+        shell: pwsh
+        run: |
+          $report = Join-Path $PWD 'artifacts/smoke.txt'
+          $exe = Join-Path $PWD 'artifacts/app/TomoHaven.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList @('--smoke-test', ('"' + $report + '"')) -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'WPF smoke test timed out.'
+          }
+          if (Test-Path -LiteralPath $report) { Get-Content -LiteralPath $report }
+          if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $report) -or
+              -not (Select-String -Quiet -LiteralPath $report -Pattern '^PASS:')) {
+            throw "WPF smoke test failed (exit $($process.ExitCode))."
+          }
+      - name: Package verified build and checksum
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path artifacts/dist | Out-Null
+          $sha = git rev-parse HEAD
+          "Commit: $sha" | Set-Content artifacts/app/BUILD.txt
+          Copy-Item README.md, LICENSE artifacts/app/
+          $source = "TomoHaven-source-$sha.zip"
+          git archive --format=zip --output="artifacts/dist/$source" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Could not archive source.' }
+          $zip = "TomoHaven-win-x64-$sha.zip"
+          Compress-Archive -Path artifacts/app/* -DestinationPath "artifacts/dist/$zip"
+          $zip, $source | ForEach-Object {
+            $hash = (Get-FileHash "artifacts/dist/$_" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $_"
+          } | Set-Content artifacts/dist/SHA256SUMS.txt
+          Copy-Item artifacts/smoke.txt artifacts/dist/smoke.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TomoHaven-win-x64-${{ github.sha }}
+          path: artifacts/dist/*
+          if-no-files-found: error
+          retention-days: 30
