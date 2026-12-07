@@ -6,7 +6,7 @@ An open-source personal dashboard with customizable widgets, activity profiles a
 
 Open [Windows build](https://github.com/Janicxz/TomoHaven/actions/workflows/windows.yml), choose a green run on `main`, and download its Windows x64 artifact (GitHub sign-in is required for Actions artifact downloads). The artifact contains a portable ZIP, a matching source ZIP, a SHA-256 manifest, and the smoke-test report. Extract the inner ZIP and run `TomoHaven.exe`. Install the [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0) if it is not already installed. Windows 11 x64 is the target; Windows 10 compatibility has not been evaluated.
 
-The dashboard is borderless and stays below normal foreground windows. Select a display from its Monitor dropdown. Use **Ctrl+Shift+F12** or the tray icon to show or hide it. Open a local PNG or use the stock pose, and choose **Test reaction**. There is no account, cloud provider, Explorer integration, or shell-layer mode in M0.
+The dashboard is borderless and stays below normal foreground windows. Pick a display, profile and template on first launch, or open [Layout settings](docs/dashboard-layout.md) to change them. Choose **Utility only** to hide the companion. Use **Ctrl+Shift+F12** or the tray icon to show or hide it. Open a local PNG or use the stock pose, and choose **Test reaction**. There is no account, cloud provider, Explorer integration, or shell-layer mode in M0.
 
 ## Build locally
 
