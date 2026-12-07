@@ -65,7 +65,7 @@ internal sealed class LayoutFiles(string folder)
         {
             using var stream = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var buffer = new byte[Limit + 1];
-            int length = stream.ReadAtLeast(buffer, buffer.Length, throwIfEndOfStream: false);
+            int length = stream.ReadAtLeast(buffer, buffer.Length, false);
             if (length > Limit) return (null, "Layout is too large. Keeping the last valid layout.");
             var layout = JsonSerializer.Deserialize<LayoutDocument>(buffer.AsSpan(0, length), Json);
             return layout?.IsValid() == true ? (layout, null) : (null, "Layout values are invalid. Keeping the last valid layout.");
