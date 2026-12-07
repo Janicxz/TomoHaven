@@ -56,6 +56,7 @@ internal sealed partial class Dashboard
         panel.Children.Add(actions);
         panel.Children.Add(status);
         panel.Children.Add(layoutWarning);
+        InitProfiles(panel);
 
         var pet = new StackPanel();
         pet.Children.Add(companion);
@@ -149,6 +150,7 @@ internal sealed partial class Dashboard
     private void RenderLayout()
     {
         profileCaption.Text = $"{layout.Profile} · {layout.Template}";
+        RefreshProfile();
         widgetArea.LayoutTransform = new ScaleTransform(layout.Scale, layout.Scale);
         foreach (var border in widgetBorders) border.Child = null;
         widgetArea.Children.Clear();
