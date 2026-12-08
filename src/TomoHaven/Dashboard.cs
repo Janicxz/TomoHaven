@@ -72,6 +72,7 @@ internal sealed partial class Dashboard : Window
                 RefreshReaction();
             }
         };
+        Loaded += (_, _) => PlaceOnDisplay();
         StateChanged += (_, _) => Refresh();
         timer.Tick += (_, _) => Refresh();
         Closed += (_, _) =>

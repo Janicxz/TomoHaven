@@ -163,7 +163,7 @@ internal static class Program
                             "dashboard startup");
                         Check(dashboard.TelemetryRendered, "system widget rendered");
                         Check(dashboard.ProfilesRendered, "profile picker and quick actions rendered");
-                        Check(dashboard.LayoutRendered && dashboard.SidebarRendered, "compact dashboard, ordered cards and hidden settings");
+                        dashboard.VerifySidebar();
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
                         var hiddenWidget = new TelemetryWidget();
                         SystemSample? hiddenSample = null;

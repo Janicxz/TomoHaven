@@ -224,7 +224,15 @@ internal sealed partial class Dashboard
     internal bool LayoutRendered => widgetArea.Children.Count == 3 && profileCaption.Text == "Everyday"
         && ReferenceEquals(widgetBorders[0].Child, companionWidget) && ReferenceEquals(widgetBorders[1].Child, localTime)
         && ReferenceEquals(widgetBorders[2].Child, metrics);
-    internal bool SidebarRendered => applied is { } placed && placed.Width > 0 && placed.Height > 0
-        && WindowState == WindowState.Normal && !ShowInTaskbar && settingsCog.IsVisible && !settingsPanel.IsVisible
-        && localTime.CalendarSettingsCollapsed;
+    internal void VerifySidebar()
+    {
+        if (!LayoutRendered) throw new InvalidOperationException("Sidebar widget order");
+        PlaceOnDisplay();
+        if (WindowsNative.ResolveDisplay(availableDisplays, layout.Monitor)?.Screen?.WorkingArea is { Width: > 0, Height: > 0 } area &&
+            (applied is not { } placed || !area.Contains(placed) || placed.Width >= area.Width || placed.Height >= area.Height))
+            throw new InvalidOperationException($"Sidebar native placement: area {area}, applied {applied}");
+        if (WindowState != WindowState.Normal || ShowInTaskbar || !settingsCog.IsVisible || settingsPanel.Parent is not null ||
+            !localTime.CalendarSettingsCollapsed)
+            throw new InvalidOperationException("Sidebar visibility, settings cog, or collapsed calendar");
+    }
 }

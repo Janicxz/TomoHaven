@@ -78,8 +78,8 @@ internal sealed record ThemeDocument(int Version, string Selected, NamedTheme[] 
     // Existing custom colors and the profiles referencing them survive newly reserved names.
     internal ThemeDocument PreserveNewPresetNameCollisions()
     {
-        if (Version != 1 || Customs is not { Length: <= 16 } || Overrides is null ||
-            Customs.Any(item => item is null || item.Name is null) ||
+        if (Version != 1 || Customs is not { Length: <= 16 } || Overrides is null || Selected is null ||
+            Overrides.Values.Any(name => name is null) || Customs.Any(item => item is null || item.Name is null) ||
             !Customs.Any(item => NewBuiltIns.Contains(item.Name, StringComparer.OrdinalIgnoreCase))) return this;
         var used = new HashSet<string>(BuiltIns, StringComparer.OrdinalIgnoreCase);
         var originalNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -97,7 +97,7 @@ internal sealed record ThemeDocument(int Version, string Selected, NamedTheme[] 
             renames[item.Name] = name;
             return item with { Name = name };
         }).ToArray();
-        string Rename(string name) => name is not null && renames.TryGetValue(name, out string? renamed) ? renamed : name;
+        string Rename(string name) => renames.TryGetValue(name, out string? renamed) ? renamed : name;
         return this with { Customs = customs, Selected = Rename(Selected),
             Overrides = Overrides.ToDictionary(pair => pair.Key, pair => Rename(pair.Value), StringComparer.Ordinal) };
     }
