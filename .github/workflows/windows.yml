@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Optional: draft a manual stable release (must equal VERSION, e.g. 1.0.0)'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -14,16 +19,55 @@ jobs:
   build:
     runs-on: windows-2025
     timeout-minutes: 15
+    outputs:
+      channel: ${{ steps.metadata.outputs.channel }}
+      version: ${{ steps.metadata.outputs.version }}
+      build_id: ${{ steps.metadata.outputs.build_id }}
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Identify the exact source and build
+        id: metadata
+        shell: pwsh
+        env:
+          REQUESTED_RELEASE_VERSION: ${{ inputs.release_version }}
+        run: |
+          $version = (Get-Content -Raw -LiteralPath VERSION).Trim()
+          if ($version -cnotmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or
+              @(($version -split '\.') | Where-Object { [int]$_ -gt 65535 }).Count -ne 0) {
+            throw 'VERSION must contain a Windows-compatible MAJOR.MINOR.PATCH.'
+          }
+          $commit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$' -or $commit -cne $env:GITHUB_SHA) {
+            throw 'Checkout does not match the commit GitHub Actions selected.'
+          }
+          $channel = 'CI'
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') {
+            $channel = 'Preview'
+          }
+          if ($env:REQUESTED_RELEASE_VERSION) {
+            if ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch' -or $env:GITHUB_REF -ne 'refs/heads/main' -or
+                $env:REQUESTED_RELEASE_VERSION -cne $version) {
+              throw 'Stable release drafts must be dispatched from main with the exact canonical VERSION.'
+            }
+            $channel = 'Stable'
+          }
+          $build = "$env:GITHUB_RUN_NUMBER.$env:GITHUB_RUN_ATTEMPT"
+          "version=$version", "channel=$channel", "build_id=$build" >> $env:GITHUB_OUTPUT
+          "TOMOHAVEN_EXPECTED_VERSION=$version", "TOMOHAVEN_EXPECTED_CHANNEL=$channel",
+            "TOMOHAVEN_EXPECTED_COMMIT=$commit", "TOMOHAVEN_EXPECTED_BUILD_ID=$build" >> $env:GITHUB_ENV
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
       - name: Publish Windows x64 build
         shell: pwsh
-        run: dotnet publish src/TomoHaven/TomoHaven.csproj -c Release -r win-x64 --self-contained false -o artifacts/app
+        run: |
+          dotnet publish src/TomoHaven/TomoHaven.csproj -c Release -r win-x64 --self-contained false -o artifacts/app `
+            "-p:TomoHavenCommit=$env:TOMOHAVEN_EXPECTED_COMMIT" `
+            "-p:TomoHavenBuildId=$env:TOMOHAVEN_EXPECTED_BUILD_ID" `
+            "-p:TomoHavenChannel=$env:TOMOHAVEN_EXPECTED_CHANNEL"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows publish failed.' }
       - name: Test the published WPF executable
         shell: pwsh
         run: |
@@ -55,25 +99,28 @@ jobs:
             throw 'Sample Minion generation or validation failed.'
           }
       - name: Package verified build and checksum
-        env:
-          INSTALLER_BUILD_NUMBER: ${{ github.run_number }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path artifacts/dist | Out-Null
-          $sha = git rev-parse HEAD
-          "Commit: $sha" | Set-Content artifacts/app/BUILD.txt
+          $sha = $env:TOMOHAVEN_EXPECTED_COMMIT
+          $version = $env:TOMOHAVEN_EXPECTED_VERSION
+          $identity = @("Version: $version", "Channel: $env:TOMOHAVEN_EXPECTED_CHANNEL",
+            "Build: $env:TOMOHAVEN_EXPECTED_BUILD_ID", "Commit: $sha")
+          [IO.File]::WriteAllText((Join-Path $PWD 'artifacts/app/BUILD.txt'), (($identity -join "`n") + "`n"))
           Copy-Item README.md, LICENSE, docs/third-party-notices.md artifacts/app/
-          ./packaging/verify-installer.ps1 -BuildVersion "0.1.0.$env:INSTALLER_BUILD_NUMBER"
+          ./packaging/verify-installer.ps1 -BuildVersion $version
+          Copy-Item artifacts/app/BUILD.txt artifacts/dist/BUILD.txt
           $source = "TomoHaven-source-$sha.zip"
           git archive --format=zip --output="artifacts/dist/$source" HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Could not archive source.' }
           $zip = "TomoHaven-win-x64-$sha.zip"
           Compress-Archive -Path artifacts/app/* -DestinationPath "artifacts/dist/$zip"
           Copy-Item 'artifacts/app/Sample Minions/*.minion' artifacts/dist/
-          $zip, $source, 'TomoHaven-Windows-Setup.exe', 'Stock-Cat.minion', 'Sentient-Toaster.minion' | ForEach-Object {
+          $checks = $zip, $source, 'TomoHaven-Windows-Setup.exe', 'Stock-Cat.minion', 'Sentient-Toaster.minion', 'BUILD.txt' | ForEach-Object {
             $hash = (Get-FileHash "artifacts/dist/$_" -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $_"
-          } | Set-Content artifacts/dist/SHA256SUMS.txt
+          }
+          [IO.File]::WriteAllText((Join-Path $PWD 'artifacts/dist/SHA256SUMS.txt'), (($checks -join "`n") + "`n"))
           Copy-Item artifacts/smoke.txt artifacts/dist/smoke.txt
           if (Test-Path -LiteralPath 'artifacts/theme-previews') {
             Copy-Item 'artifacts/theme-previews/*.png' artifacts/dist/
@@ -84,3 +131,34 @@ jobs:
           path: artifacts/dist/*
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publish preview or prepare manual release
+    needs: build
+    if: >-
+      github.repository == 'Janicxz/TomoHaven' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.build.outputs.channel == 'Preview') ||
+       (github.event_name == 'workflow_dispatch' && needs.build.outputs.channel == 'Stable'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.build.outputs.channel }}-${{ needs.build.outputs.channel == 'Stable' && needs.build.outputs.version || github.run_number }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: TomoHaven-win-x64-attempt-${{ github.run_attempt }}-${{ github.sha }}
+          path: release-assets
+      - name: Verify payload and publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RELEASE_CHANNEL: ${{ needs.build.outputs.channel }}
+          RELEASE_BUILD_ID: ${{ needs.build.outputs.build_id }}
+        run: bash packaging/publish-release.sh release-assets
