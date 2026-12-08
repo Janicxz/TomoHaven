@@ -25,9 +25,6 @@ internal sealed partial class Dashboard
 
 internal sealed class MinionStudio : Window
 {
-    internal static readonly string ArtPrompt = "Create one full-body vertical 2:3 illustration of [character description]. "
-        + "Transparent background, clear silhouette, all feet and hands inside the canvas. No text, scenery, borders, or cast shadows. "
-        + "Use a neutral idle pose with consistent costume, proportions and colors. Export as PNG.";
     internal static readonly string ManifestPrompt = "Write JSON only for a TomoHaven Minion. Use version: 1, scale 0.25–1, anchorX and anchorY 0–1, "
         + "and poses as an array of objects with file, state, and integer weight 1–100. Use flat PNG filenames, include idle.png mapped to idle, "
         + "and use lowercase state IDs with letters, digits and hyphens, beginning with a letter. Optional behavior: routine auto, idle or night-owl; "
@@ -121,7 +118,7 @@ internal sealed class MinionStudio : Window
         }
 
         var prompts = Tab("3 · Prompts");
-        Prompt(prompts, "Artwork prompt", ArtPrompt);
+        prompts.Children.Add(new CharacterPromptPane(value => status.Text = value));
         Prompt(prompts, "Manifest prompt", ManifestPrompt);
         prompts.Children.Add(new TextBlock { Text = "Optional: paste either prompt into a generator of your choice. Studio never contacts one.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0) });
