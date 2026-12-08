@@ -1,5 +1,9 @@
 # Minion packages
 
+To build one without editing JSON, open **Minion Studio…** in the Companion card. Start with the stock cat or replace idle artwork with one PNG. Add optional PNG variants and choose their state, then use the scale and anchor sliders to frame the art. The **Behavior** tab lets you pick a routine and assign a pose plus optional text to click, hover, and the test button. Synthetic previews are local and show what you authored even when live companion text is muted.
+
+The **Prompts** tab has copyable image and manifest prompts you can use with a generator of your choice. Studio never contacts one. Use the draft in this session or export a portable `.minion` and reopen it later. Imported artwork is read without modifying the original files.
+
 Open a folder or `.minion` archive in the dashboard's Companion card, or drop it on the card. The smallest package is a folder containing a single `idle.png`. Transparency is recommended but not required. The preview selector shows each resolved pose. To inspect a package's placement, change its scale and anchor in `minion.json` while the source stays open. Invalid edits leave the last valid preview visible. A new source or an unavailable watch does not automatically replace content on restart.
 
 Recognized filenames: `idle.png`, `happy.png`, `curious.png`, `gaming.png`, `music.png`, `sleep.png`, `warning.png`, `mic-muted.png`, `read.png` and `peek.png`. Add variants such as `idle-2.png` and `sleep-3.png`. Unmapped PNGs with valid names are reported and omitted on export. State names in the manifest can map them explicitly.
@@ -27,4 +31,4 @@ The Minion rotates through built-in activities according to local time and the a
 
 Use **Companion behavior** to pause for this session, toggle pointer and visual reactions, turn on occasional idle chatter, reduce effects, or enable privacy mode. The **Hide companion text on this PC** switch disables all dialogue without disabling poses. Quiet hours default to 22:00–07:00 local time, and profiles can independently suppress text. Motion preferences honor the Windows animation setting. Preferences are local and not part of exported packs.
 
-The runtime understands a persistent microphone-muted state, but the live Windows microphone provider is tracked separately in #7; this build doesn't read or change microphone state. Resource reactions are tracked in #20. User-authored routines, animations and dialogue packs aren't enabled by this release.
+The runtime understands a persistent microphone-muted state, but the live Windows microphone provider is tracked separately in #7; this build doesn't read or change microphone state. Resource reactions are configured per PC under Companion behavior. The optional portable `behavior` object supports `routine` (`auto`, `idle`, or `night-owl`, which shifts the nighttime window to 02:00–10:00) and `click`, `hover`, and `test` objects with a pose state ID and plain text up to 120 characters. Empty text is silent; unavailable poses fall back to idle. Existing packs without behavior settings continue to use the original defaults. Timed animation and arbitrary schedule graphs aren't part of Studio.
