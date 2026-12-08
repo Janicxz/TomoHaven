@@ -1,6 +1,6 @@
 # Dashboard layout
 
-On first launch, choose a display, starter profile and layout. Choose **Utility only** to keep the dashboard companion-free. **Layout settings** reopens the editor; each menu supports Tab and arrow keys. You can move widgets by changing the slot assignments, change the split or scale, and reset the template before saving. Activity-driven profile behavior is separate (#4) and editable theme palettes are tracked in #19.
+On first launch, choose a theme, display, starter profile and layout. The default **Right sidebar** stacks the companion, clock, and system overview in one right-aligned, non-fullscreen window. Choose **Utility only** to keep it companion-free. The **settings cog → Layout and monitor** reopens the editor; each menu supports Tab and arrow keys. You can move widgets by changing slot assignments, adjust their scale or reset the template before saving. Older Sidekick columns layouts keep their saved order and monitor but render as a single column; the old split value is retained in the file for compatibility.
 
 Advanced: edit `%LOCALAPPDATA%\TomoHaven\layout.json` against [layout.schema.json](layout.schema.json). The app also checks that nonempty widgets are unique and at least one slot is populated. A valid edit replaces the layout after a short debounce. Invalid or missing settings leave the last valid layout running. If the file is still invalid at restart, TomoHaven uses its last-known-good local backup or the built-in default.
 

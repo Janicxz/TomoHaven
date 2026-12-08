@@ -12,6 +12,9 @@ internal sealed record ThemePalette(string Text, string Border, string Surface, 
 {
     internal static ThemePalette Light => new("#222333","#64697C","#FFFFFF","#EDF0F6","#5044A0","Segoe UI",13);
     internal static ThemePalette Cyber => new("#F2E9FA","#9A66CC","#21172C","#100C17","#C384FF","Segoe UI",13);
+    internal static ThemePalette Oled => new("#EEEEEE","#828282","#0C0C0C","#000000","#7DEBD0","Segoe UI",13);
+    internal static ThemePalette Midnight => new("#E5F0FF","#7192BE","#17263B","#0B1426","#88CFFF","Segoe UI",13);
+    internal static ThemePalette Amber => new("#FFF0D0","#B78852","#2E2218","#18110C","#FFC06B","Segoe UI",13);
     internal bool IsValid() => Size is >= 11 and <= 22 && Font is { Length: > 0 and <= 80 } && !Font.Any(char.IsControl) &&
         TryColor(Text, out var text) && TryColor(Border, out var border) && TryColor(Surface, out var surface)
         && TryColor(Background, out var bg) && TryColor(Accent, out var accent)
@@ -44,8 +47,10 @@ internal sealed record ThemePalette(string Text, string Border, string Surface, 
 internal sealed record NamedTheme(string Name, ThemePalette Palette);
 internal sealed record ThemeDocument(int Version, string Selected, NamedTheme[] Customs, Dictionary<string,string> Overrides)
 {
-    internal static readonly string[] BuiltIns = ["System", "Soft light", "Cyberpunk"];
+    private static readonly string[] NewBuiltIns = ["OLED Black", "Midnight Blue", "Amber Terminal"];
+    internal static readonly string[] BuiltIns = ["System", "Soft light", "Cyberpunk", .. NewBuiltIns];
     internal static ThemeDocument Default => new(1, "System", [], new(StringComparer.Ordinal));
+    internal static ThemeDocument FirstRun => Default with { Selected = "Cyberpunk" };
     internal bool Knows(string? name) => name is not null && (BuiltIns.Contains(name, StringComparer.OrdinalIgnoreCase) ||
         Customs.Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)));
     internal ThemePalette? Resolve(string profile, bool highContrast) => highContrast ? null : Get(Choice(profile));
@@ -53,6 +58,9 @@ internal sealed record ThemeDocument(int Version, string Selected, NamedTheme[] 
     internal ThemePalette? Get(string name) =>
         name.Equals("Soft light", StringComparison.OrdinalIgnoreCase) ? ThemePalette.Light :
         name.Equals("Cyberpunk", StringComparison.OrdinalIgnoreCase) ? ThemePalette.Cyber :
+        name.Equals("OLED Black", StringComparison.OrdinalIgnoreCase) ? ThemePalette.Oled :
+        name.Equals("Midnight Blue", StringComparison.OrdinalIgnoreCase) ? ThemePalette.Midnight :
+        name.Equals("Amber Terminal", StringComparison.OrdinalIgnoreCase) ? ThemePalette.Amber :
         Customs.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Palette;
 
     internal bool Valid()
@@ -65,6 +73,33 @@ internal sealed record ThemeDocument(int Version, string Selected, NamedTheme[] 
                 item.Name.Any(char.IsControl) || item.Palette is not { } p || !p.IsValid() || !names.Add(item.Name)) return false;
         return Selected is not null && names.Contains(Selected) && Overrides.All(k =>
             LayoutDocument.Profiles.Contains(k.Key, StringComparer.Ordinal) && k.Value is not null && names.Contains(k.Value));
+    }
+
+    // Existing custom colors and the profiles referencing them survive newly reserved names.
+    internal ThemeDocument PreserveNewPresetNameCollisions()
+    {
+        if (Version != 1 || Customs is not { Length: <= 16 } || Overrides is null || Selected is null ||
+            Overrides.Values.Any(name => name is null) || Customs.Any(item => item is null || item.Name is null) ||
+            !Customs.Any(item => NewBuiltIns.Contains(item.Name, StringComparer.OrdinalIgnoreCase))) return this;
+        var used = new HashSet<string>(BuiltIns, StringComparer.OrdinalIgnoreCase);
+        var originalNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in Customs)
+        {
+            if (!originalNames.Add(item.Name)) return this;
+            used.Add(item.Name);
+        }
+        var renames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var customs = Customs.Select(item =>
+        {
+            if (!NewBuiltIns.Contains(item.Name, StringComparer.OrdinalIgnoreCase)) return item;
+            string name = item.Name + " (custom)";
+            for (int n = 2; !used.Add(name); n++) name = item.Name + " (custom " + n + ")";
+            renames[item.Name] = name;
+            return item with { Name = name };
+        }).ToArray();
+        string Rename(string name) => renames.TryGetValue(name, out string? renamed) ? renamed : name;
+        return this with { Customs = customs, Selected = Rename(Selected),
+            Overrides = Overrides.ToDictionary(pair => pair.Key, pair => Rename(pair.Value), StringComparer.Ordinal) };
     }
 
     internal ThemeDocument Set(string profile, string choice, bool overrideProfile, NamedTheme? custom)
@@ -87,7 +122,11 @@ internal sealed class ThemeFiles(string folder)
         {
             using var stream = File.OpenRead(Location);
             if (stream.Length is > 0 and <= 64 * 1024 &&
-                JsonSerializer.Deserialize<ThemeDocument>(stream) is { } doc && doc.Valid()) return (doc, null);
+                JsonSerializer.Deserialize<ThemeDocument>(stream) is { } doc)
+            {
+                doc = doc.PreserveNewPresetNameCollisions();
+                if (doc.Valid()) return (doc, null);
+            }
         }
         catch (FileNotFoundException) { return (ThemeDocument.Default, null); }
         catch (DirectoryNotFoundException) { return (ThemeDocument.Default, null); }

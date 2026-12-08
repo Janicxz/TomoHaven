@@ -24,7 +24,7 @@ internal sealed partial class Dashboard
 
     private string MuteFile => Path.Combine(layoutFiles.Folder, "minion-text-muted");
 
-    private void InitMinions(StackPanel pet, WrapPanel actions)
+    private void InitMinions(StackPanel pet, WrapPanel actions, StackPanel options)
     {
         poseStage.Children.Add(companion);
         pet.Children.Add(poseStage);
@@ -35,7 +35,7 @@ internal sealed partial class Dashboard
         AddButton(actions, "_Export Minion", ExportMinion);
         AddButton(actions, "_Test reaction", Trigger);
         pet.Children.Add(reactionText);
-        pet.Children.Add(actions);
+        options.Children.Add(actions);
         poseList.DisplayMemberPath = "File";
         poseList.Visibility = Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetName(poseList, "Preview pose");
@@ -45,8 +45,8 @@ internal sealed partial class Dashboard
             pinPreview.IsChecked = true;
             RefreshReaction();
         };
-        pet.Children.Add(poseList);
-        pet.Children.Add(pinPreview);
+        options.Children.Add(poseList);
+        options.Children.Add(pinPreview);
         pet.Children.Add(minionStatus);
         pet.AllowDrop = true;
         pet.DragOver += (_, e) =>
@@ -89,8 +89,8 @@ internal sealed partial class Dashboard
             }
             catch (Exception ex) when (MinionPackage.IsInputError(ex)) { minionStatus.Text = "Text preference couldn't be saved."; }
         };
-        pet.Children.Add(mute);
-        InitMinionRuntime(pet);
+        options.Children.Add(mute);
+        InitMinionRuntime(options);
         minionDebounce.Tick += (_, _) => { minionDebounce.Stop(); _ = ReloadMinionAsync(); };
         Closed += (_, _) =>
         {
@@ -103,13 +103,13 @@ internal sealed partial class Dashboard
     private void OpenMinionFolder()
     {
         var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Open Minion folder", Multiselect = false };
-        if (dialog.ShowDialog(this) == true) SelectMinion(dialog.FolderName, true);
+        if (dialog.ShowDialog(SettingsOwner) == true) SelectMinion(dialog.FolderName, true);
     }
 
     private void OpenMinionArchive()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Minion package (*.minion)|*.minion", CheckFileExists = true };
-        if (dialog.ShowDialog(this) == true) SelectMinion(dialog.FileName, false);
+        if (dialog.ShowDialog(SettingsOwner) == true) SelectMinion(dialog.FileName, false);
     }
 
     private async void SelectMinion(string path, bool folder)
@@ -268,7 +268,7 @@ internal sealed partial class Dashboard
             Filter = "Minion package (*.minion)|*.minion", AddExtension = true,
             DefaultExt = ".minion", FileName = "companion.minion", OverwritePrompt = true
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(SettingsOwner) != true) return;
         try
         {
             await Task.Run(() => model.Export(dialog.FileName));

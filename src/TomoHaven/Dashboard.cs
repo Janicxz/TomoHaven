@@ -15,7 +15,7 @@ internal sealed partial class Dashboard : Window
     private readonly MediaPane media = new(new WindowsMediaAudio());
     private bool? microphoneMuted;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock reactionText = new() { FontSize = 20 };
+    private readonly TextBlock reactionText = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
     private readonly Image companion = new() { Width = 224, Height = 160, Stretch = Stretch.Uniform };
     private readonly LocalTimeWidgets localTime = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -29,8 +29,9 @@ internal sealed partial class Dashboard : Window
     {
         this.smoke = smoke;
         Title = "TomoHaven";
-        Width = 600;
-        Height = 480;
+        Width = 350;
+        Height = 700;
+        ShowInTaskbar = false;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         Topmost = false;
@@ -38,7 +39,7 @@ internal sealed partial class Dashboard : Window
 
         using (var stock = Pose.StockPng()) companion.Source = Pose.Load(stock);
         RenderOptions.SetBitmapScalingMode(companion, BitmapScalingMode.NearestNeighbor);
-        var panel = new StackPanel { Margin = new Thickness(28) };
+        var panel = new StackPanel { Margin = new Thickness(8) };
         media.MuteChanged += muted => { microphoneMuted = muted; RefreshReaction(); };
         InitLayout(panel);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -71,6 +72,7 @@ internal sealed partial class Dashboard : Window
                 RefreshReaction();
             }
         };
+        Loaded += (_, _) => PlaceOnDisplay();
         StateChanged += (_, _) => Refresh();
         timer.Tick += (_, _) => Refresh();
         Closed += (_, _) =>
@@ -137,9 +139,9 @@ internal sealed partial class Dashboard : Window
             displayRefreshAt = now.AddSeconds(5);
         }
         var screen = WindowsNative.ResolveDisplay(availableDisplays, layout.Monitor)?.Screen;
-        if (screen is not null && screen.WorkingArea is var area && area.Width > 0 && area.Height > 0
-            && applied != area && WindowsNative.Place(source.Handle, area))
-            applied = area;
+        if (screen is null || screen.WorkingArea is not { Width: > 0, Height: > 0 } area) return;
+        var target = WindowsNative.SidebarBounds(area, WindowsNative.DisplayDpi(area));
+        if (applied != target && WindowsNative.Place(source.Handle, target)) applied = target;
     }
 
     private void Refresh()
@@ -158,7 +160,7 @@ internal sealed partial class Dashboard : Window
     private void Import()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "PNG image (*.png)|*.png", CheckFileExists = true };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(SettingsOwner) != true) return;
         ImportPng(dialog.FileName);
     }
 

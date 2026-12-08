@@ -15,7 +15,7 @@ internal sealed partial class Dashboard
     private void OpenMinionStudio()
     {
         if (smoke || !IsVisible) return;
-        var dialog = new MinionStudio(minion) { Owner = this };
+        var dialog = new MinionStudio(minion) { Owner = SettingsOwner };
         StyleDialog(dialog);
         if (dialog.ShowDialog() != true || dialog.Applied is not { } package) return;
         ClearPackage();

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -19,6 +20,9 @@ internal sealed partial class Dashboard
         Check(original.Valid() && original.Choice("Everyday") == "System" &&
             original.Resolve("Everyday", false) is null && ThemePalette.Light.IsValid() && ThemePalette.Cyber.IsValid(),
             "built-in presets and System default");
+        Check(ThemeDocument.FirstRun.Choice("Everyday") == "Cyberpunk" &&
+            ThemeDocument.BuiltIns.Where(name => name != "System").All(name => original.Get(name)?.IsValid() == true),
+            "Cyberpunk onboarding and all built-in colors validate");
 
         var custom = new NamedTheme("Purple CRT", ThemePalette.Cyber with { Size = 15, Accent = "#DAAAFF" });
         var next = original.Set("Gaming", custom.Name, true, custom);
@@ -52,6 +56,10 @@ internal sealed partial class Dashboard
             if (Background is not SolidColorBrush brush ||
                 !ThemePalette.TryColor(ThemePalette.Cyber.Background, out var expected) || brush.Color != expected)
                 throw new InvalidOperationException("Cyberpunk dashboard preview was not applied");
+            settingsCog.ApplyTemplate();
+            if (settingsCog.Background is not SolidColorBrush button ||
+                !ThemePalette.TryColor(ThemePalette.Cyber.Surface, out var surface) || button.Color != surface)
+                throw new InvalidOperationException("Dashboard button did not inherit the Cyberpunk theme");
             Directory.CreateDirectory(output);
             Capture(Content as FrameworkElement, Path.Combine(output, "cyberpunk-dashboard.png"));
             Capture(editor.Content as FrameworkElement, Path.Combine(output, "cyberpunk-editor.png"));

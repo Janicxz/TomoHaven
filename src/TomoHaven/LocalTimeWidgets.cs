@@ -50,8 +50,11 @@ internal sealed class LocalTimeWidgets : StackPanel
     private readonly TextBlock clock = new() { FontSize = 21 };
     private readonly TextBlock agendaTitle = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 2) };
     private readonly TextBlock agenda = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock timerLabel = new() { FontSize = 21 };
+    private readonly TextBlock timerLabel = new() { FontSize = 14 };
+    private readonly Expander timerDetailsExpander = new() { Header = "_Timer and focus", Margin = new Thickness(0, 3, 0, 0) };
     private readonly CheckBox monday = new() { Content = "Start weeks on _Monday", IsChecked = true };
+    private readonly Expander calendarDetails = new() { Header = "_Calendar", Margin = new Thickness(0, 5, 0, 0) };
+    private readonly Expander preferences = new() { Header = "Calendar _settings", Margin = new Thickness(0, 4, 0, 5) };
     private readonly Calendar calendar = new() { SelectionMode = CalendarSelectionMode.SingleDate };
     private readonly Grid weeks = new() { Margin = new Thickness(0, 32, 6, 0) };
     private readonly TextBox minutes = new() { Text = "5", MinWidth = 45, Margin = new Thickness(3) };
@@ -67,19 +70,24 @@ internal sealed class LocalTimeWidgets : StackPanel
     internal LocalTimeWidgets(IReadOnlyList<AgendaDate>? agendaEntries = null)
     {
         entries = agendaEntries ?? [];
+        clock.TextWrapping = TextWrapping.Wrap;
         Children.Add(clock);
+        var calendarContent = new StackPanel();
+        calendarDetails.Content = calendarContent;
+        Children.Add(calendarDetails);
+        var calendarSettings = new StackPanel();
+        preferences.Content = calendarSettings;
+        calendarContent.Children.Add(preferences);
         var zonePicker = new ComboBox
         {
             ItemsSource = TimeZoneInfo.GetSystemTimeZones(),
             DisplayMemberPath = nameof(TimeZoneInfo.DisplayName),
             SelectedValuePath = nameof(TimeZoneInfo.Id),
             SelectedValue = TimeZoneInfo.Local.Id,
-            MinWidth = 240,
-            MaxWidth = 440,
-            HorizontalAlignment = HorizontalAlignment.Left
+            HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        Children.Add(new Label { Content = "_Time zone", Target = zonePicker });
-        Children.Add(zonePicker);
+        calendarSettings.Children.Add(new Label { Content = "_Time zone", Target = zonePicker });
+        calendarSettings.Children.Add(zonePicker);
         zonePicker.SelectionChanged += (_, _) =>
         {
             if (zonePicker.SelectedItem is TimeZoneInfo selected)
@@ -88,7 +96,7 @@ internal sealed class LocalTimeWidgets : StackPanel
                 Tick();
             }
         };
-        Children.Add(monday);
+        calendarSettings.Children.Add(monday);
         monday.Checked += (_, _) => RefreshWeeks();
         monday.Unchecked += (_, _) => RefreshWeeks();
         calendar.DisplayDateStart = new DateTime(1900, 1, 1);
@@ -100,12 +108,12 @@ internal sealed class LocalTimeWidgets : StackPanel
         var month = new StackPanel { Orientation = Orientation.Horizontal };
         month.Children.Add(weeks);
         month.Children.Add(calendar);
-        Children.Add(month);
+        calendarContent.Children.Add(month);
         calendar.SelectedDatesChanged += (_, _) => RefreshAgenda();
         calendar.DisplayDateChanged += (_, _) => RefreshWeeks();
         calendar.DisplayModeChanged += (_, _) => RefreshWeeks();
-        Children.Add(agendaTitle);
-        Children.Add(agenda);
+        calendarContent.Children.Add(agendaTitle);
+        calendarContent.Children.Add(agenda);
 
         var timerActions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
         timerActions.Children.Add(new Label { Content = "Countdown _minutes", Target = minutes });
@@ -124,8 +132,12 @@ internal sealed class LocalTimeWidgets : StackPanel
             RefreshTimer();
         });
         AddButton(timerActions, "_Reset timer", () => { countdown.Reset(); hasRun = false; RefreshTimer(); });
-        Children.Add(timerActions);
-        Children.Add(timerLabel);
+        var timerDetails = new StackPanel();
+        timerLabel.TextWrapping = TextWrapping.Wrap;
+        timerDetails.Children.Add(timerLabel);
+        timerDetails.Children.Add(timerActions);
+        timerDetailsExpander.Content = timerDetails;
+        Children.Add(timerDetailsExpander);
         timer.Tick += (_, _) => Tick();
         IsVisibleChanged += (_, _) => { if (IsVisible) { Tick(); timer.Start(); } else timer.Stop(); };
         today = CurrentDay();
@@ -190,6 +202,8 @@ internal sealed class LocalTimeWidgets : StackPanel
         var formatted = $"{(int)rounded.TotalHours:00}:{rounded.Minutes:00}:{rounded.Seconds:00}";
         timerLabel.Text = !hasRun ? "Timer ready" : remaining == TimeSpan.Zero ? $"{timerKind} complete" :
             $"{timerKind}: {formatted}{(countdown.Running ? "" : " (paused)")}";
+        string heading = hasRun ? timerLabel.Text : "_Timer and focus";
+        if (!Equals(timerDetailsExpander.Header, heading)) timerDetailsExpander.Header = heading;
     }
 
     private void Tick()
@@ -212,6 +226,8 @@ internal sealed class LocalTimeWidgets : StackPanel
         // Keep invalid-input feedback visible until the user edits or starts a timer.
         if (timerLabel.Text != "Enter 1 to 1440 minutes.") RefreshTimer();
     }
+
+    internal bool CalendarSettingsCollapsed => !calendarDetails.IsExpanded && !preferences.IsExpanded;
 
     internal bool IsLive => clock.Text.Contains("Today:", StringComparison.Ordinal) &&
         agendaTitle.Text.Contains("-W", StringComparison.Ordinal) && timerLabel.Text == "Timer ready";

@@ -20,6 +20,7 @@
     },
     "template": {
       "enum": [
+        "Right sidebar",
         "Sidekick columns",
         "Center stage",
         "Utility only"

@@ -68,7 +68,7 @@ internal sealed partial class Dashboard
     private void ConfigureResourceReactions()
     {
         if (smoke || !IsVisible) return;
-        var dlg = new ResourceSettings(resourcePreferences, minion, companion.Source as BitmapSource) { Owner = this };
+        var dlg = new ResourceSettings(resourcePreferences, minion, companion.Source as BitmapSource) { Owner = SettingsOwner };
         StyleDialog(dlg);
         if (dlg.ShowDialog() != true || dlg.Saved is not { } next) return;
         string? temp = null;

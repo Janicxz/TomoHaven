@@ -116,7 +116,22 @@ internal static class Program
                     QuickAction.IsSafeTarget("App", @"C:\Windows\notepad.exe"), "trusted action types only");
                 File.WriteAllText(Path.Combine(root, "profiles.json"), "[]");
                 Check(profiles.Read().Message is not null && profiles.Read().Data.IsValid(), "corrupt profiles fall back safely");
+                var work = new System.Drawing.Rectangle(-1920, 40, 1920, 1040);
+                var sidebar = WindowsNative.SidebarBounds(work, 144);
+                Check(work.Contains(sidebar) && sidebar.Width == 525 && sidebar.Right == -21 &&
+                    sidebar.Height < work.Height, "right sidebar respects working area, negative coordinates and monitor scaling");
+                var tiny = new System.Drawing.Rectangle(0, 0, 480, 300);
+                Check(tiny.Contains(WindowsNative.SidebarBounds(tiny, 192)), "sidebar fits small work area");
                 var files = new LayoutFiles(root);
+                Check(LayoutDocument.Preset("Sidekick columns").IsValid(), "legacy two-column preferences still load");
+                var wizard = new LayoutSettings(files, LayoutDocument.Preset("Right sidebar"), [], true,
+                    ThemeDocument.FirstRun.Selected, [], _ => {});
+                Check(wizard.SelectedTheme == "Cyberpunk", "fresh setup asks for a theme and selects Cyberpunk");
+                wizard.Close();
+                var returning = new LayoutSettings(files, LayoutDocument.Preset("Right sidebar"), [], true,
+                    "OLED Black", [], _ => {});
+                Check(returning.SelectedTheme == "OLED Black", "resumed setup preserves saved theme selection");
+                returning.Close();
                 Check(files.Startup().IsFirstRun, "fresh layout prompts setup");
                 var layout = LayoutDocument.Preset("Utility only") with { Profile = "Gaming", Monitor = "interface:remote" };
                 files.Save(layout);
@@ -148,7 +163,7 @@ internal static class Program
                             "dashboard startup");
                         Check(dashboard.TelemetryRendered, "system widget rendered");
                         Check(dashboard.ProfilesRendered, "profile picker and quick actions rendered");
-                        Check(dashboard.LayoutRendered, "preset layout rendered");
+                        dashboard.VerifySidebar();
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
                         var hiddenWidget = new TelemetryWidget();
                         SystemSample? hiddenSample = null;

@@ -9,7 +9,7 @@ namespace TomoHaven;
 internal sealed record LayoutDocument(int Version, string Template, string Profile, string? Monitor,
     string First, string Second, string Third, double Split, double Scale)
 {
-    internal static readonly string[] Templates = ["Sidekick columns", "Center stage", "Utility only"];
+    internal static readonly string[] Templates = ["Right sidebar", "Center stage", "Utility only"];
     internal static readonly string[] Profiles = ["Everyday", "Gaming", "Work / Study", "Programmer", "Relax"];
     internal static readonly string[] Widgets = ["System overview", "Clock and timer", "Companion", "Media and audio", "Empty"];
 
@@ -17,13 +17,14 @@ internal sealed record LayoutDocument(int Version, string Template, string Profi
     {
         "Center stage" => new(1, template, "Everyday", null, "Companion", "Clock and timer", "System overview", 0.5, 1),
         "Utility only" => new(1, template, "Everyday", null, "System overview", "Clock and timer", "Empty", 0.4, 1),
-        _ => new(1, Templates[0], "Everyday", null, "Companion", "System overview", "Clock and timer", 0.4, 1)
+        "Sidekick columns" => new(1, template, "Everyday", null, "Companion", "System overview", "Clock and timer", 0.4, 1),
+        _ => new(1, Templates[0], "Everyday", null, "Companion", "Clock and timer", "System overview", 0.4, 1)
     };
 
     internal bool IsValid()
     {
         string[] active = [First, Second, Third];
-        if (Version != 1 || !Templates.Contains(Template) || !Profiles.Contains(Profile) ||
+        if (Version != 1 || (Template != "Sidekick columns" && !Templates.Contains(Template)) || !Profiles.Contains(Profile) ||
             Monitor is { Length: > 512 } || !double.IsFinite(Split) || Split < 0.25 || Split > 0.75 ||
             !double.IsFinite(Scale) || Scale < 0.75 || Scale > 1.5 || !active.All(Widgets.Contains))
             return false;
@@ -54,7 +55,7 @@ internal sealed class LayoutFiles(string folder)
         var (layout, warning) = Read();
         if (layout is not null) return (layout, null, false);
         var (previous, _) = ReadPath(Recovery);
-        return (previous ?? LayoutDocument.Preset("Sidekick columns"), warning ??
+        return (previous ?? LayoutDocument.Preset("Right sidebar"), warning ??
             (previous is null ? null : "Layout file is missing. Restored last saved layout."),
             warning is null && previous is null);
     }
