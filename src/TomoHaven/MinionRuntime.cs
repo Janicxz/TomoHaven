@@ -17,6 +17,7 @@ internal sealed class MinionRuntime(Random random)
     private readonly Dictionary<MinionCue, TimeSpan> allowed = new();
     private readonly List<Pending> pending = new(3);
     private RuntimePose[] art = [];
+    private MinionBehavior behavior = MinionBehavior.Default;
     private MinionCue? active;
     private Cue activeConfig;
     private TimeSpan end, lastTick, nextLine, routineEnd, bubbleUntil;
@@ -30,9 +31,18 @@ internal sealed class MinionRuntime(Random random)
         _ => new("curious", "Hmm?", 1, 2, 20)
     };
 
-    internal void SetArt(IEnumerable<RuntimePose> poses)
+    internal void SetArt(IEnumerable<RuntimePose> poses, MinionBehavior? behavior = null)
     {
         art = poses.Take(32).ToArray();
+        var incoming = behavior ?? MinionBehavior.Default;
+        if (incoming != this.behavior)
+        {
+            this.behavior = incoming;
+            pending.Clear();
+            active = null;
+            bubble = null;
+            route = null;
+        }
         redraw = true;
         file = null;
     }
@@ -45,7 +55,10 @@ internal sealed class MinionRuntime(Random random)
         (!c.QuietHours || !InHours(local, new TimeOnly(22, 0), new TimeOnly(7, 0)));
 
     internal bool Offer(MinionCue kind, TimeSpan now, TimeOnly local, MinionContext c)
-        => Offer(kind, Describe(kind), now, local, c);
+    {
+        var reply = behavior.For(kind);
+        return Offer(kind, Describe(kind) with { State = reply.Pose, Line = reply.Text }, now, local, c);
+    }
 
     internal bool OfferResource(ResourceAlert resource, TimeSpan now, TimeOnly local, MinionContext c)
     {
@@ -156,7 +169,11 @@ internal sealed class MinionRuntime(Random random)
 
     private string Baseline(TimeSpan now, TimeOnly local, MinionContext c)
     {
-        string nextRoute = c.Idle || InHours(local, new TimeOnly(23, 0), new TimeOnly(6, 0)) ? "night"
+        if (behavior.Routine == "idle") return "idle";
+        bool night = behavior.Routine == "night-owl"
+            ? InHours(local, new TimeOnly(2, 0), new TimeOnly(10, 0))
+            : InHours(local, new TimeOnly(23, 0), new TimeOnly(6, 0));
+        string nextRoute = c.Idle || night ? "night"
             : c.Profile == "Gaming" ? "gaming" : c.Profile == "Relax" ? "relax"
             : InHours(local, new TimeOnly(6, 0), new TimeOnly(11, 0)) ? "morning" : "day";
         if (route != nextRoute || now >= routineEnd)
