@@ -74,6 +74,7 @@
       "minimum": 0.25,
       "maximum": 0.75
     },
+    "alwaysOnTop": { "type": "boolean", "default": false },
     "scale": {
       "type": "number",
       "minimum": 0.75,

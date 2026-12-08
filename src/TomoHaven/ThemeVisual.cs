@@ -29,14 +29,15 @@ internal static class ThemeVisual
         FontsOnPc().FirstOrDefault(f => f.Equals(requested, StringComparison.OrdinalIgnoreCase)) ??
         SystemFonts.MessageFontFamily.Source;
 
-    internal static void Apply(Window window, ThemePalette? palette)
+    internal static void Apply(Window window, ThemePalette? palette, bool clearOuterBackground = false)
     {
         if (palette is null || SystemParameters.HighContrast)
         {
             foreach (Type t in StyledTypes) window.Resources.Remove(t);
             window.Resources.Remove(FocusKey);
             window.Resources.Remove(typeof(Calendar));
-            window.SetResourceReference(Control.BackgroundProperty, SystemColors.WindowBrushKey);
+            if (clearOuterBackground && !SystemParameters.HighContrast) window.Background = Brushes.Transparent;
+            else window.SetResourceReference(Control.BackgroundProperty, SystemColors.WindowBrushKey);
             window.SetResourceReference(Control.ForegroundProperty, SystemColors.WindowTextBrushKey);
             window.SetResourceReference(Control.FontFamilyProperty, SystemFonts.MessageFontFamilyKey);
             window.SetResourceReference(Control.FontSizeProperty, SystemFonts.MessageFontSizeKey);
@@ -48,9 +49,10 @@ internal static class ThemeVisual
 
         var text = Paint(palette.Text);
         var accent = Paint(palette.Accent);
-        window.Background = Paint(palette.Background);
+        var background = Paint(palette.Background);
+        window.Background = clearOuterBackground ? Brushes.Transparent : background;
         window.Resources[TextKey] = text;
-        window.Resources[BackgroundKey] = window.Background;
+        window.Resources[BackgroundKey] = background;
         window.Foreground = text;
         window.FontFamily = new FontFamily(EffectiveFont(palette.Font));
         window.FontSize = palette.Size;
@@ -323,7 +325,7 @@ internal sealed partial class Dashboard
         if (activeThemeEditor is null)
         {
             currentPalette = themes.Resolve(layout.Profile, SystemParameters.HighContrast);
-            ThemeVisual.Apply(this, currentPalette);
+            ThemeVisual.Apply(this, currentPalette, clearOuterBackground: true);
             if (settingsWindow is { } menu) StyleDialog(menu);
         }
     }
@@ -331,7 +333,7 @@ internal sealed partial class Dashboard
     private void ShowThemeSettings()
     {
         if (smoke || !IsVisible || activeThemeEditor is not null) return;
-        var dialog = new ThemeSettings(themes, layout.Profile, palette => ThemeVisual.Apply(this, palette)) { Owner = SettingsOwner };
+        var dialog = new ThemeSettings(themes, layout.Profile, palette => ThemeVisual.Apply(this, palette, clearOuterBackground: true)) { Owner = SettingsOwner };
         activeThemeEditor = dialog;
         try
         {

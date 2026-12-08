@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace TomoHaven;
 
 internal sealed record LayoutDocument(int Version, string Template, string Profile, string? Monitor,
-    string First, string Second, string Third, double Split, double Scale)
+    string First, string Second, string Third, double Split, double Scale, bool AlwaysOnTop = false)
 {
     internal static readonly string[] Templates = ["Right sidebar", "Center stage", "Utility only"];
     internal static readonly string[] Profiles = ["Everyday", "Gaming", "Work / Study", "Programmer", "Relax"];

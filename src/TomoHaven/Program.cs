@@ -137,6 +137,12 @@ internal static class Program
                 returning.Close();
                 Check(files.Startup().IsFirstRun, "fresh layout prompts setup");
                 var layout = LayoutDocument.Preset("Utility only") with { Profile = "Gaming", Monitor = "interface:remote" };
+                File.WriteAllText(files.PathName, """
+                    {"version":1,"template":"Right sidebar","profile":"Everyday","monitor":null,"first":"Companion","second":"Clock and timer","third":"System overview","split":0.4,"scale":1}
+                    """);
+                Check(files.Read().Layout is { AlwaysOnTop: false }, "older layouts default to unpinned");
+                files.Save(layout with { AlwaysOnTop = true });
+                Check(files.Startup().Layout.AlwaysOnTop, "always-on-top preference survives restart");
                 files.Save(layout);
                 Check(files.Startup() is var loaded && loaded.Layout == layout && !loaded.IsFirstRun, "layout roundtrip");
                 File.WriteAllText(files.PathName, "{ invalid");
