@@ -39,19 +39,38 @@ jobs:
               -not (Select-String -Quiet -LiteralPath $report -Pattern '^PASS:')) {
             throw "WPF smoke test failed (exit $($process.ExitCode))."
           }
+      - name: Generate and reopen sample Minions
+        shell: pwsh
+        run: |
+          $examples = Join-Path $PWD 'artifacts/app/Sample Minions'
+          New-Item -ItemType Directory -Force $examples | Out-Null
+          $exe = Join-Path $PWD 'artifacts/app/TomoHaven.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList @('--make-sample-minions', ('"' + $examples + '"')) -PassThru
+          if (-not $process.WaitForExit(30000)) {
+            Stop-Process -Id $process.Id -Force
+            throw 'Sample Minion generation timed out.'
+          }
+          if ($process.ExitCode -ne 0 -or
+              @(Get-ChildItem -LiteralPath $examples -Filter '*.minion' -File).Count -ne 2) {
+            throw 'Sample Minion generation or validation failed.'
+          }
       - name: Package verified build and checksum
+        env:
+          INSTALLER_BUILD_NUMBER: ${{ github.run_number }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path artifacts/dist | Out-Null
           $sha = git rev-parse HEAD
           "Commit: $sha" | Set-Content artifacts/app/BUILD.txt
-          Copy-Item README.md, LICENSE artifacts/app/
+          Copy-Item README.md, LICENSE, docs/third-party-notices.md artifacts/app/
+          ./packaging/verify-installer.ps1 -BuildVersion "0.1.0.$env:INSTALLER_BUILD_NUMBER"
           $source = "TomoHaven-source-$sha.zip"
           git archive --format=zip --output="artifacts/dist/$source" HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Could not archive source.' }
           $zip = "TomoHaven-win-x64-$sha.zip"
           Compress-Archive -Path artifacts/app/* -DestinationPath "artifacts/dist/$zip"
-          $zip, $source | ForEach-Object {
+          Copy-Item 'artifacts/app/Sample Minions/*.minion' artifacts/dist/
+          $zip, $source, 'TomoHaven-Windows-Setup.exe', 'Stock-Cat.minion', 'Sentient-Toaster.minion' | ForEach-Object {
             $hash = (Get-FileHash "artifacts/dist/$_" -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $_"
           } | Set-Content artifacts/dist/SHA256SUMS.txt
@@ -61,7 +80,7 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: TomoHaven-win-x64-${{ github.sha }}
+          name: TomoHaven-win-x64-attempt-${{ github.run_attempt }}-${{ github.sha }}
           path: artifacts/dist/*
           if-no-files-found: error
           retention-days: 30
