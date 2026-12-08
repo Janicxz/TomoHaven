@@ -53,6 +53,7 @@ internal sealed partial class Dashboard
         shortcutStatus.Text = cycleRegistered
             ? $"{ProfileDocument.Shortcut(profileData.CycleKey)} cycles activity profiles."
             : $"{ProfileDocument.Shortcut(profileData.CycleKey)} is unavailable. Use the profile picker or tray, or remap it in Edit profiles.";
+        RefreshReaction();
     }
 
     private void RegisterProfileKey()
