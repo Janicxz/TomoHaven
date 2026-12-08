@@ -24,11 +24,11 @@ internal sealed class TelemetrySampler : IDisposable
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private double lastTime;
 
-    internal SystemSample Sample()
+    internal SystemSample Sample(bool includeProcesses = true)
     {
         double seconds = clock.Elapsed.TotalSeconds;
         var readings = new List<ProcessReading>();
-        foreach (Process proc in Process.GetProcesses())
+        foreach (Process proc in includeProcesses ? Process.GetProcesses() : Array.Empty<Process>())
         {
             using (proc)
             {
