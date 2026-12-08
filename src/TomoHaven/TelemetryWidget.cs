@@ -152,7 +152,7 @@ internal sealed class TelemetryWidget : StackPanel
             if (line is null)
             {
                 line = new Polyline { StrokeThickness = 1.5 };
-                line.SetResourceReference(Shape.StrokeProperty, SystemColors.WindowTextBrushKey);
+                line.SetResourceReference(Shape.StrokeProperty, ThemeVisual.AccentKey);
                 graph.Children.Add(line);
             }
             line.Points.Add(new Point((HistoryLimit - samples.Length + i) * 179.0 / (HistoryLimit - 1),

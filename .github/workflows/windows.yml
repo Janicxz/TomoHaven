@@ -56,6 +56,9 @@ jobs:
             "$hash  $_"
           } | Set-Content artifacts/dist/SHA256SUMS.txt
           Copy-Item artifacts/smoke.txt artifacts/dist/smoke.txt
+          if (Test-Path -LiteralPath 'artifacts/theme-previews') {
+            Copy-Item 'artifacts/theme-previews/*.png' artifacts/dist/
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: TomoHaven-win-x64-${{ github.sha }}
