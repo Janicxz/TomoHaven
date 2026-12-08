@@ -159,6 +159,19 @@ internal static class Program
                             "companion keeps hidden sampler alive without process scans");
                         dashboard.CaptureThemeSmoke(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report))!, "theme-previews"));
                         await dashboard.SmokeMinionAsync();
+                        var studio = new MinionStudio(null);
+                        var studioDraft = studio.SmokeDraft();
+                        studio.Close();
+                        Check(studioDraft.Idle.File == "idle.png" && studioDraft.Behavior.Routine == "idle" &&
+                            studioDraft.Behavior.Click.Text == "Studio example reply.", "Minion Studio UI draft");
+                        var studioFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".minion");
+                        try
+                        {
+                            studioDraft.Export(studioFile);
+                            var roundtrip = MinionPackage.Load(studioFile, false);
+                            Check(roundtrip.Behavior == studioDraft.Behavior && roundtrip.Variants.Length == 1, "Studio portable behavior round trip");
+                        }
+                        finally { File.Delete(studioFile); }
                         dashboard.Trigger();
                         Check(dashboard.ReactionRendered, "synthetic event rendered");
                         dashboard.Toggle();
@@ -173,7 +186,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, and sustained resource reactions." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion Studio, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, and sustained resource reactions." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

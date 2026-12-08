@@ -10,6 +10,8 @@ using System.Windows.Media.Imaging;
 
 namespace TomoHaven;
 
+internal sealed record StudioPose(string File, string State, int Weight, System.Windows.Media.Imaging.BitmapSource Image, byte[] Bytes);
+
 internal sealed record MinionVariant(string State, string File, int Weight, BitmapSource Image);
 
 internal sealed class MinionPackage
@@ -26,8 +28,9 @@ internal sealed class MinionPackage
     internal double AnchorX { get; }
     internal double AnchorY { get; }
     internal int Ignored { get; }
+    internal MinionBehavior Behavior { get; }
     internal MinionVariant Idle => Variants.First(p => p.State == "idle" && p.File.Equals("idle.png", StringComparison.OrdinalIgnoreCase));
-    private MinionPackage(Dictionary<string, byte[]> exported, MinionVariant[] variants, double scale, double x, double y, int ignored)
+    private MinionPackage(Dictionary<string, byte[]> exported, MinionVariant[] variants, double scale, double x, double y, int ignored, MinionBehavior behavior)
     {
         this.exported = exported;
         Variants = variants;
@@ -35,6 +38,7 @@ internal sealed class MinionPackage
         AnchorX = x;
         AnchorY = y;
         Ignored = ignored;
+        Behavior = behavior;
     }
 
     private static InvalidDataException Bad(string message) => new(message);
@@ -146,10 +150,12 @@ internal sealed class MinionPackage
             ["idle.png"] = ("idle", 1)
         };
         double scale = 1, x = .5, y = 1;
+        var behavior = MinionBehavior.Default;
         if (files.TryGetValue("minion.json", out byte[]? json))
         {
             using var document = JsonDocument.Parse(json.AsMemory(), new JsonDocumentOptions { MaxDepth = 6 });
-            var m = Fields(document.RootElement, "version", "scale", "anchorX", "anchorY", "poses");
+            var m = Fields(document.RootElement, "version", "scale", "anchorX", "anchorY", "poses", "behavior");
+            if (m.TryGetValue("behavior", out var behaviorJson)) behavior = ReadBehavior(behaviorJson);
             if (!m.TryGetValue("version", out var v) || Number(v, 1, 1) != 1)
                 throw Bad("The manifest must declare version 1.");
             if (m.TryGetValue("scale", out var s)) scale = Number(s, .25, 1);
@@ -200,7 +206,62 @@ internal sealed class MinionPackage
             output.Add(new(state, file, weight, Pose.Load(stream)));
             exported.Add(file, data);
         }
-        return new(exported, output.ToArray(), scale, x, y, files.Count - exported.Count);
+        return new(exported, output.ToArray(), scale, x, y, files.Count - exported.Count, behavior);
+    }
+
+    internal StudioPose[] StudioPoses() => Variants.Select(v => new StudioPose(v.File, v.State, v.Weight, v.Image, exported[v.File])).ToArray();
+
+    internal static StudioPose ImportStudioPose(string path, string file, string state)
+    {
+        using var input = File.OpenRead(LocalPath(path));
+        if (input.Length is <= 0 or > MaxImageBytes) throw Bad("Choose a PNG under 12 MiB.");
+        byte[] bytes = new byte[(int)input.Length];
+        input.ReadExactly(bytes);
+        if (input.ReadByte() != -1) throw Bad("The file changed while opening.");
+        return new(file, state, 1, Pose.Load(new MemoryStream(bytes, writable: false)), bytes);
+    }
+
+    internal static StudioPose StockStudioPose()
+    {
+        using var png = Pose.StockPng();
+        return new("idle.png", "idle", 1, Pose.Load(png), png.ToArray());
+    }
+
+    internal static MinionPackage FromStudio(StudioPose[] poses, double scale, double x, double y, MinionBehavior behavior)
+    {
+        if (poses.Length is <= 0 or >= MaxFiles || !behavior.Valid() ||
+            poses.Sum(p => (long)p.Bytes.Length) > MaxArchive - MaxManifest)
+            throw Bad("Studio images or behavior exceed the package limits.");
+        var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in poses)
+        {
+            if (!FilePattern.IsMatch(p.File) || IsDevice(p.File) || !files.TryAdd(p.File, p.Bytes))
+                throw Bad("Invalid Studio image name.");
+        }
+        static object Cue(MinionReply reply) => new { pose = reply.Pose, text = reply.Text };
+        files["minion.json"] = JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            version = 1, scale, anchorX = x, anchorY = y,
+            poses = poses.Select(p => new { file = p.File, state = p.State, weight = p.Weight }).ToArray(),
+            behavior = new { routine = behavior.Routine, click = Cue(behavior.Click), hover = Cue(behavior.Hover), test = Cue(behavior.Test) }
+        }, new JsonSerializerOptions { WriteIndented = true });
+        return Build(files);
+    }
+
+    private static MinionBehavior ReadBehavior(JsonElement json)
+    {
+        var fields = Fields(json, "routine", "click", "hover", "test");
+        var defaults = MinionBehavior.Default;
+        MinionReply Reply(string name, MinionReply fallback)
+        {
+            if (!fields.TryGetValue(name, out var item)) return fallback;
+            var content = Fields(item, "pose", "text");
+            return new(StringField(content, "pose"), StringField(content, "text"));
+        }
+        var result = new MinionBehavior(fields.ContainsKey("routine") ? StringField(fields, "routine") : defaults.Routine,
+            Reply("click", defaults.Click), Reply("hover", defaults.Hover), Reply("test", defaults.Test));
+        if (!result.Valid()) throw Bad("Invalid routine, pose, or plain-text reaction.");
+        return result;
     }
 
     private static Dictionary<string, JsonElement> Fields(JsonElement item, params string[] allowed)

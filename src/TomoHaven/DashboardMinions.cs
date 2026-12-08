@@ -28,6 +28,7 @@ internal sealed partial class Dashboard
     {
         poseStage.Children.Add(companion);
         pet.Children.Add(poseStage);
+        AddButton(actions, "Minion _Studio…", OpenMinionStudio);
         AddButton(actions, "_Open PNG", Import);
         AddButton(actions, "Open _folder", OpenMinionFolder);
         AddButton(actions, "Open _Minion", OpenMinionArchive);
@@ -203,7 +204,7 @@ internal sealed partial class Dashboard
     {
         string? selected = preserveSelection ? (poseList.SelectedItem as MinionVariant)?.File : null;
         minion = model;
-        minionRuntime.SetArt(model.Variants.Select(v => new RuntimePose(v.File, v.State, v.Weight)));
+        minionRuntime.SetArt(model.Variants.Select(v => new RuntimePose(v.File, v.State, v.Weight)), model.Behavior);
         selectingPose = true;
         try
         {
