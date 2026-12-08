@@ -96,6 +96,11 @@ internal sealed partial class Dashboard
         dragHandle.MouseLeftButtonDown += MoveSidebar;
         settingsFallback.SetResourceReference(Border.BackgroundProperty, ThemeVisual.SurfaceKey);
         settingsFallback.SetResourceReference(Border.BorderBrushProperty, ThemeVisual.BorderKey);
+        var warningStyle = new Style(typeof(TextBlock));
+        var emptyWarning = new Trigger { Property = TextBlock.TextProperty, Value = "" };
+        emptyWarning.Setters.Add(new Setter(UIElement.VisibilityProperty, Visibility.Collapsed));
+        warningStyle.Triggers.Add(emptyWarning);
+        layoutWarning.Style = warningStyle;
         layoutWarning.SetResourceReference(TextBlock.BackgroundProperty, ThemeVisual.SurfaceKey);
         panel.Children.Add(settingsFallback);
         panel.Children.Add(layoutWarning);
@@ -295,6 +300,14 @@ internal sealed partial class Dashboard
             throw new InvalidOperationException("Sidebar must fit the viewport horizontally");
 
         UpdateLayout();
+        if (layoutWarning.Visibility != Visibility.Collapsed || layoutWarning.ActualHeight != 0)
+            throw new InvalidOperationException("An empty layout warning occupies space or covers the desktop.");
+        layoutWarning.Text = "Test layout warning";
+        if (!layoutWarning.IsVisible)
+            throw new InvalidOperationException("A real layout warning must remain visible.");
+        layoutWarning.Text = "";
+        UpdateLayout();
+
         if (!metrics.GraphsVisibleByDefault || !localTime.SidebarCalendarReady || poseStage.ActualHeight <= 160)
             throw new InvalidOperationException("The graph tiles, calendar, and expanded companion view must be visible by default");
 
