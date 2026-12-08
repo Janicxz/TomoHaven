@@ -61,10 +61,3 @@ internal static class Pose
         return stream;
     }
 }
-
-internal sealed class Reaction
-{
-    private DateTimeOffset expires = DateTimeOffset.MinValue;
-    internal bool Active(DateTimeOffset now) => now < expires;
-    internal void Trigger(DateTimeOffset now) => expires = now.AddSeconds(3);
-}
