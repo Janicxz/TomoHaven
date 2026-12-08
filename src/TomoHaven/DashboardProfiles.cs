@@ -118,6 +118,7 @@ internal sealed partial class Dashboard
     {
         if (smoke || !IsVisible) return;
         var dialog = new ProfileSettings(new ProfileFiles(layoutFiles.Folder), profileData, layout.Profile) { Owner = this };
+        StyleDialog(dialog);
         if (dialog.ShowDialog() != true || dialog.Saved is not { } saved) return;
         profileData = saved;
         profileMessage.Text = "";
