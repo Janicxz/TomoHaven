@@ -147,10 +147,17 @@ internal sealed partial class Dashboard : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "PNG image (*.png)|*.png", CheckFileExists = true };
         if (dialog.ShowDialog(this) != true) return;
+        ImportPng(dialog.FileName);
+    }
+
+    private void ImportPng(string path)
+    {
         try
         {
-            using var png = File.OpenRead(dialog.FileName);
-            companion.Source = Pose.Load(png);
+            using var png = File.OpenRead(MinionPackage.LocalPath(path));
+            var image = Pose.Load(png);
+            ClearPackage();
+            companion.Source = image;
             status.Text = "PNG loaded for this session.";
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException
@@ -170,6 +177,7 @@ internal sealed partial class Dashboard : Window
     {
         bool active = reaction.Active(DateTimeOffset.UtcNow);
         companion.Opacity = active ? 0.65 : 1;
+        reactionText.Visibility = muteMinion ? Visibility.Collapsed : Visibility.Visible;
         reactionText.Text = active ? "Companion reaction: hello!" : "Companion idle";
     }
 
