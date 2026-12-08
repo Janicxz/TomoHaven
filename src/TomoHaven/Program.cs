@@ -57,6 +57,29 @@ internal static class Program
                 && WindowsNative.CpuPercent((100, 200), (90, 300)) is null, "CPU math");
             Check(WindowsNative.Cpu() is not null && WindowsNative.Memory() is <= 100, "native CPU/RAM");
 
+            var oldProc = new ProcessReading[] { new(7, 100, "same", 2, 1024), new(8, 100, "old", 9, 2048) };
+            var newProc = new ProcessReading[] { new(7, 100, "same", 3, 4096), new(8, 200, "reused", 10, 2048),
+                new(9, null, "limited", null, 4096) };
+            var ranks = TelemetrySampler.Rank(oldProc, newProc, 2, 4);
+            Check(ranks[0].Cpu == 12.5 && ranks[1].Cpu is null && ranks[2].Cpu is null
+                && ranks[2].WorkingSet == 4096, "process CPU normalization, PID reuse and inaccessible CPU");
+            const string gpuA = "luid_0x00000000_0x000000AA_phys_0";
+            const string gpuB = "luid_0x00000000_0x000000BB_phys_0";
+            var adapters = GpuCounters.Aggregate(
+                [($"pid_1_{gpuA}_eng_0_engtype_3D", 25), ($"pid_2_{gpuA}_eng_0_engtype_3D", 30),
+                 ($"pid_1_{gpuA}_eng_1_engtype_Copy", 26), ($"pid_1_{gpuB}_eng_0_engtype_3D", 0)],
+                [(gpuA, 100 * 1048576), ("bad instance", 20)]);
+            Check(adapters.Length == 2 && adapters[0].Busy == 55 && adapters[0].DedicatedMiB == 100
+                && adapters[1].Busy == 0 && adapters[1].DedicatedMiB is null, "busiest engine and unknown memory");
+            var sample = new SystemSample(20, 50, adapters, ranks);
+            var history = new TelemetryWidget();
+            for (int i = 0; i < 65; i++) history.Render(sample);
+            Check(history.HistoryCount == 60 && history.IsRendered, "history is bounded and rank render succeeds");
+            using (var probe = new TelemetrySampler())
+            {
+                var native = probe.Sample();
+                Check(native.Ram is <= 100 && native.Processes.Length > 0, "native Windows process and RAM sample");
+            }
             var boundary = new DateOnly(2027, 1, 1);
             Check(LocalTime.IsoWeek(boundary) == "2026-W53" &&
                 LocalTime.MonthStart(boundary, DayOfWeek.Monday) == new DateOnly(2026, 12, 28), "ISO week/year and Monday-first");
@@ -124,6 +147,7 @@ internal static class Program
                     {
                         Check(dashboard.IsVisible && dashboard.WindowStyle == WindowStyle.None && !dashboard.Topmost,
                             "dashboard startup");
+                        Check(dashboard.TelemetryRendered, "system widget rendered");
                         Check(dashboard.ProfilesRendered, "profile picker and quick actions rendered");
                         Check(dashboard.LayoutRendered, "preset layout rendered");
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
@@ -141,7 +165,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, and profile validation." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile validation, and native/synthetic telemetry." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)
