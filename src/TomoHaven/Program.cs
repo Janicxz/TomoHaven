@@ -12,6 +12,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--smoke-test", var reportPath]) return Smoke(reportPath);
+        if (args is ["--make-sample-minions", var directory]) return SampleMinions.Write(directory);
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var dashboard = new Dashboard();
         app.MainWindow = dashboard;
