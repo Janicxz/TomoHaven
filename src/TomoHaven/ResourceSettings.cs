@@ -61,8 +61,11 @@ internal sealed partial class Dashboard
             if (stream.Length is > 0 and <= 8192 &&
                 JsonSerializer.Deserialize<LoadPreferences>(stream) is { } prefs && prefs.Valid()) return prefs;
         }
+        catch (FileNotFoundException) { return LoadPreferences.Defaults(); }
+        catch (DirectoryNotFoundException) { return LoadPreferences.Defaults(); }
         catch (Exception ex) when (MinionPackage.IsInputError(ex)) { }
-        return LoadPreferences.Defaults();
+        resourceStatus.Text = "Couldn't read resource preferences. Resource reactions are off until you save them.";
+        return LoadPreferences.AllDisabled();
     }
 
     private void ConfigureResourceReactions()

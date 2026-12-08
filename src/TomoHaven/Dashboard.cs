@@ -15,7 +15,12 @@ internal sealed partial class Dashboard : Window
     private readonly MediaPane media = new(new WindowsMediaAudio());
     private bool? microphoneMuted;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly TextBlock reactionText = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+    private readonly TextBlock reactionText = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+    private readonly StackPanel reactionBubble = new()
+    {
+        Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Center,
+        MaxWidth = 292, Margin = new Thickness(4, 3, 4, 3)
+    };
     private readonly Image companion = new() { Width = PoseStageWidth, Height = PoseStageHeight, Stretch = Stretch.Uniform };
     private readonly LocalTimeWidgets localTime = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -43,6 +48,7 @@ internal sealed partial class Dashboard : Window
         media.MuteChanged += muted => { microphoneMuted = muted; RefreshReaction(); };
         localTime.StyleSettingsWindow = StyleDialog;
         if (!smoke) localTime.SetAgendaStore(new LocalAgendaStore(Path.Combine(layoutFiles.Folder, "agenda.json")));
+        localTime.CompanionMessage += OfferCompanionEvent;
         InitLayout(panel);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };

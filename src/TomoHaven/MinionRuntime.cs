@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace TomoHaven;
 
-internal enum MinionCue { Test, Click, Hover, CpuLoad, RamLoad, GpuLoad, VramLoad }
+internal enum MinionCue { Test, Click, Hover, CpuLoad, RamLoad, GpuLoad, VramLoad, TimerStarted, TimerSoon, TimerFinished, AgendaToday }
 internal readonly record struct MinionContext(string Profile, bool MicMuted, bool Idle, bool Paused, bool QuietProfile,
     bool QuietHours, bool Private, bool Text, bool Visual, bool ReducedMotion, bool Visible = true, bool Chatter = false, bool SuppressGpuLoad = false);
 internal readonly record struct RuntimePose(string File, string State, int Weight);
@@ -71,6 +71,20 @@ internal sealed class MinionRuntime(Random random)
         return Offer(key, new(resource.Rule.Pose, resource.Rule.Text, 4, 3, 5), now, local, c);
     }
 
+    internal bool OfferSchedule(CompanionEvent kind, string message, TimeSpan now, TimeOnly local, MinionContext c)
+    {
+        if (string.IsNullOrWhiteSpace(message) || message.Length > 120 || message.Any(char.IsControl) ||
+            !CanSpeak(c, local)) return false;
+        return kind switch
+        {
+            CompanionEvent.TimerStarted => Offer(MinionCue.TimerStarted, new("curious", message, 3, 4, 4), now, local, c),
+            CompanionEvent.TimerSoon => Offer(MinionCue.TimerSoon, new("curious", message, 5, 5, 4), now, local, c),
+            CompanionEvent.TimerFinished => Offer(MinionCue.TimerFinished, new("happy", message, 6, 6, 4), now, local, c),
+            CompanionEvent.AgendaToday => Offer(MinionCue.AgendaToday, new("read", message, 3, 5, 60), now, local, c),
+            _ => false
+        };
+    }
+
     private static bool IsGpu(MinionCue kind) => kind is MinionCue.GpuLoad or MinionCue.VramLoad;
 
     private bool Offer(MinionCue kind, Cue cue, TimeSpan now, TimeOnly local, MinionContext c)
@@ -98,7 +112,7 @@ internal sealed class MinionRuntime(Random random)
         end = now.Add(TimeSpan.FromSeconds(cue.Hold));
         redraw = true;
         bubble = null;
-        if (allowText && cue.Line.Length != 0 && now >= nextLine && CanSpeak(c, local))
+        if (allowText && cue.Line.Length != 0 && (now >= nextLine || cue.Priority >= 5) && CanSpeak(c, local))
         {
             bubble = cue.Line;
             bubbleUntil = end;

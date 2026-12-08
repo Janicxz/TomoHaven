@@ -24,11 +24,16 @@ internal sealed record LoadPreferences(int Version, bool QuietGpuInGaming, LoadR
         Rules.Select(r => r.Kind).Distinct().Count() == 4;
     internal static LoadPreferences Defaults() => new(1, true,
     [
-        new(ResourceKind.Cpu, false, 90, 12, "warning", "CPU is working overtime."),
-        new(ResourceKind.Ram, false, 90, 12, "warning", "Memory is getting crowded."),
-        new(ResourceKind.Gpu, false, 95, 12, "warning", "The GPU is putting in hours."),
-        new(ResourceKind.Vram, false, 4096, 12, "warning", "Dedicated VRAM is past your threshold.")
+        new(ResourceKind.Cpu, true, 90, 16, "warning", "The CPU is working overtime."),
+        new(ResourceKind.Ram, true, 90, 16, "warning", "RAM is getting crowded."),
+        new(ResourceKind.Gpu, true, 95, 20, "warning", "The GPU has been flat out for a while."),
+        new(ResourceKind.Vram, true, 6144, 20, "warning", "Dedicated VRAM use is above the configured limit.")
     ]);
+    internal static LoadPreferences AllDisabled()
+    {
+        var defaults = Defaults();
+        return defaults with { Rules = defaults.Rules.Select(rule => rule with { Enabled = false }).ToArray() };
+    }
     internal bool Allowed(ResourceKind kind, string profile) =>
         !QuietGpuInGaming || profile != "Gaming" || kind is not (ResourceKind.Gpu or ResourceKind.Vram);
 }

@@ -11,7 +11,7 @@ namespace TomoHaven;
 
 internal sealed partial class Dashboard
 {
-    private sealed record MinionOptions(bool Visual, bool Click, bool Hover, bool QuietHours, bool Private, bool ReducedMotion, bool Chatter)
+    private sealed record MinionOptions(bool Visual, bool Click, bool Hover, bool QuietHours, bool Private, bool ReducedMotion, bool Chatter, bool ScheduleComments = true)
     {
         public static MinionOptions Default => new(true, true, true, true, false, false, false);
     }
@@ -40,6 +40,7 @@ internal sealed partial class Dashboard
         AddPref("React to hover", minionOptions.Hover, v => minionOptions with { Hover = v });
         AddPref("Quiet hours for text (22:00–07:00)", minionOptions.QuietHours, v => minionOptions with { QuietHours = v });
         AddPref("Privacy mode (no companion text)", minionOptions.Private, v => minionOptions with { Private = v });
+        AddPref("Timer and calendar comments", minionOptions.ScheduleComments, v => minionOptions with { ScheduleComments = v });
         AddPref("Occasional idle chatter", minionOptions.Chatter, v => minionOptions with { Chatter = v });
         AddPref("Reduce visual effects", minionOptions.ReducedMotion, v => minionOptions with { ReducedMotion = v });
         InitResourceControls(controls);
@@ -115,6 +116,17 @@ internal sealed partial class Dashboard
         PaintMinionFrame(minionRuntime.Tick(elapsed, local, context));
     }
 
+    private void OfferCompanionEvent(CompanionEvent kind, string message)
+    {
+        if (!runtimeReady || !minionOptions.ScheduleComments) return;
+        TimeSpan elapsed = minionClock.Elapsed;
+        var local = MinionLocalTime();
+        var context = CurrentMinionContext();
+        minionRuntime.Tick(elapsed, local, context);
+        minionRuntime.OfferSchedule(kind, message, elapsed, local, context);
+        PaintMinionFrame(minionRuntime.Tick(elapsed, local, context));
+    }
+
     private void RefreshReaction()
     {
         if (!runtimeReady) return;
@@ -125,11 +137,23 @@ internal sealed partial class Dashboard
     {
         minionFrame = next;
         companion.Opacity = next.Emphasis ? .75 : 1;
-        reactionText.Visibility = next.Text is null ? Visibility.Collapsed : Visibility.Visible;
+        reactionBubble.Visibility = next.Text is null ? Visibility.Collapsed : Visibility.Visible;
         if (reactionText.Text != (next.Text ?? "")) reactionText.Text = next.Text ?? "";
         RenderMinionPose();
     }
 
-    internal bool ReactionRendered => companion.Source is not null && reactionText.IsVisible &&
-        minionFrame.Text == "Companion reaction: hello!";
+    internal void VerifyTimerBubble()
+    {
+        if (!smoke) return;
+        localTime.DriveNamedTimerForSmoke(expected =>
+        {
+            if (!reactionBubble.IsVisible || reactionText.Text != expected)
+                throw new InvalidOperationException("The schedule event did not reach the visible Minion speech bubble.");
+        });
+    }
+
+    internal bool ReactionRendered => companion.Source is not null && reactionBubble.IsVisible && reactionText.IsVisible &&
+        reactionBubble.Parent is StackPanel card &&
+        card.Children.Cast<UIElement>().FirstOrDefault(child => child is Viewbox box && ReferenceEquals(box.Child, poseStage)) is { } stage &&
+        card.Children.IndexOf(reactionBubble) < card.Children.IndexOf(stage) && minionFrame.Text == "Companion reaction: hello!";
 }

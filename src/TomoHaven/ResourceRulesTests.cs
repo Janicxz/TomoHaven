@@ -12,7 +12,8 @@ internal static class ResourceRulesTests
             if (!yes) throw new InvalidOperationException("Resource rules: " + name);
         }
         var p = LoadPreferences.Defaults();
-        Check(p.Valid() && !p.Rules.Any(r => r.Enabled), "rules opt in");
+        Check(p.Valid() && p.Rules.All(r => r.Enabled) && !LoadPreferences.AllDisabled().Rules.Any(r => r.Enabled),
+            "fresh defaults enable sustained load reactions, unreadable preferences can fail closed");
         p = p with { Rules = p.Rules.Select(r => r with
         { Enabled = true, Threshold = r.Kind == ResourceKind.Vram ? 4096 : 80, Seconds = 4 }).ToArray() };
         Check(p.Valid(), "custom limits");
@@ -56,6 +57,16 @@ internal static class ResourceRulesTests
         Check(runtime.OfferResource(b, TimeSpan.Zero, time, c) &&
             runtime.Tick(TimeSpan.Zero, time, c) is { State:"warning", File:"warning.png", Text:null, Emphasis:false },
             "configured pose works with text and effects off");
+        var schedule = new MinionRuntime(new Random(5));
+        var speaking = c with { Text = true };
+        Check(schedule.OfferSchedule(CompanionEvent.TimerSoon, "Make tea: 10 seconds left.", TimeSpan.Zero, time, speaking)
+            && schedule.Tick(TimeSpan.Zero, time, speaking).Text == "Make tea: 10 seconds left.", "upcoming timer appears");
+        Check(schedule.OfferSchedule(CompanionEvent.TimerFinished, "Make tea: done.", TimeSpan.FromSeconds(1), time, speaking)
+            && schedule.Tick(TimeSpan.FromSeconds(1), time, speaking).Text == "Make tea: done.",
+            "completion interrupts an almost-done message instead of vanishing under its cooldown");
+        Check(schedule.Tick(TimeSpan.FromSeconds(2), time, speaking with { Private = true }).Text is null &&
+            !schedule.OfferSchedule(CompanionEvent.AgendaToday, "There are two items today.", TimeSpan.FromSeconds(3), time,
+                speaking with { Private = true }), "calendar and timer comments obey Minion privacy");
         c = c with { Profile = "Gaming", SuppressGpuLoad = true };
         Check(runtime.Tick(TimeSpan.FromSeconds(1), time, c).State == "idle" &&
             !runtime.OfferResource(b, TimeSpan.FromSeconds(10), time, c), "active GPU reactions stop when switching to Gaming");

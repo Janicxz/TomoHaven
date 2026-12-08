@@ -442,6 +442,21 @@ internal sealed class LocalTimeWidgets : StackPanel
         }
     }
 
+    internal void DriveNamedTimerForSmoke(Action<string> verify)
+    {
+        timerName.Text = "Tea break";
+        Start(1, "Countdown");
+        try
+        {
+            var now = elapsed.Elapsed;
+            RefreshTimer(now + TimeSpan.FromSeconds(52));
+            verify("Tea break: almost done.");
+            RefreshTimer(now + TimeSpan.FromSeconds(61));
+            verify("Tea break is done.");
+        }
+        finally { ResetTimer(); timerName.Clear(); }
+    }
+
     internal bool CalendarUsesSurface(Color expected)
     {
         calendar.ApplyTemplate();

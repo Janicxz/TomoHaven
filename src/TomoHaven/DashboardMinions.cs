@@ -29,6 +29,24 @@ internal sealed partial class Dashboard
     private void InitMinions(StackPanel pet, WrapPanel actions, StackPanel options)
     {
         poseStage.Children.Add(companion);
+        var shell = new Border
+        {
+            Child = reactionText, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(10, 5, 10, 5)
+        };
+        shell.SetResourceReference(Border.BackgroundProperty, ThemeVisual.SurfaceKey);
+        shell.SetResourceReference(Border.BorderBrushProperty, ThemeVisual.AccentKey);
+        var tail = new System.Windows.Shapes.Polygon
+        {
+            Width = 16, Height = 8, HorizontalAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(0, -1, 0, 0),
+            Points = new PointCollection([new(1, 0), new(15, 0), new(8, 7)])
+        };
+        tail.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, ThemeVisual.AccentKey);
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(reactionText, System.Windows.Automation.AutomationLiveSetting.Polite);
+        reactionBubble.Children.Add(shell);
+        reactionBubble.Children.Add(tail);
+        pet.Children.Add(reactionBubble);
         pet.Children.Add(new Viewbox
         {
             Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = poseStage,
@@ -40,7 +58,6 @@ internal sealed partial class Dashboard
         AddButton(actions, "Open _Minion", OpenMinionArchive);
         AddButton(actions, "_Export Minion", ExportMinion);
         AddButton(actions, "_Test reaction", Trigger);
-        pet.Children.Add(reactionText);
         options.Children.Add(actions);
         poseList.DisplayMemberPath = "File";
         poseList.Visibility = Visibility.Collapsed;
