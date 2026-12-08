@@ -51,6 +51,7 @@ internal sealed partial class Dashboard
         panel.Children.Add(profileCaption);
         var actions = new WrapPanel();
         AddButton(actions, "_Layout settings", () => ShowLayoutSettings(firstRun: false));
+        InitTheme(panel, actions);
         AddButton(actions, "_Hide to tray", Hide);
         AddButton(actions, "E_xit", () => Application.Current.Shutdown());
         panel.Children.Add(actions);
@@ -72,6 +73,7 @@ internal sealed partial class Dashboard
         if (layoutClosed || !IsVisible || smoke) return;
         availableDisplays = WindowsNative.Displays();
         var dialog = new LayoutSettings(layoutFiles, layout, availableDisplays, firstRun) { Owner = this };
+        StyleDialog(dialog);
         if (dialog.ShowDialog() == true && dialog.Saved is { } saved)
         {
             layoutGeneration++;
@@ -171,7 +173,8 @@ internal sealed partial class Dashboard
                 _ => null
             };
             if (card.Child is null) continue;
-            card.SetResourceReference(Border.BorderBrushProperty, SystemColors.ActiveBorderBrushKey);
+            card.SetResourceReference(Border.BorderBrushProperty, ThemeVisual.BorderKey);
+            card.SetResourceReference(Border.BackgroundProperty, ThemeVisual.SurfaceKey);
             card.BorderThickness = new Thickness(1);
             card.Padding = new Thickness(12);
             card.Margin = new Thickness(4);
@@ -181,6 +184,7 @@ internal sealed partial class Dashboard
             Grid.SetRowSpan(card, columns && i == 0 ? 3 : 1);
             widgetArea.Children.Add(card);
         }
+        ApplyProfileTheme();
     }
 
     internal bool LayoutRendered => widgetArea.Children.Count == 3 && profileCaption.Text.Contains("Everyday", StringComparison.Ordinal);
