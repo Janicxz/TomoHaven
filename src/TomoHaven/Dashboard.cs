@@ -11,7 +11,7 @@ namespace TomoHaven;
 
 internal sealed partial class Dashboard : Window
 {
-    private readonly TextBlock metrics = new() { FontSize = 24 };
+    private readonly TelemetryWidget metrics = new();
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock reactionText = new() { FontSize = 20 };
     private readonly Image companion = new() { Width = 224, Height = 160, Stretch = Stretch.Uniform };
@@ -19,7 +19,6 @@ internal sealed partial class Dashboard : Window
     private readonly Reaction reaction = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly bool smoke;
-    private (ulong Idle, ulong Total)? lastCpu;
     private Drawing.Rectangle? applied;
     private HwndSource? source;
     private bool registered;
@@ -57,7 +56,6 @@ internal sealed partial class Dashboard : Window
         {
             if (IsVisible)
             {
-                lastCpu = WindowsNative.Cpu();
                 Refresh();
                 if (!smoke) timer.Start();
             }
@@ -71,6 +69,7 @@ internal sealed partial class Dashboard : Window
         Closed += (_, _) =>
         {
             timer.Stop();
+            metrics.Close();
             if (source is { IsDisposed: false })
             {
                 UnregisterProfileKey();
@@ -138,15 +137,11 @@ internal sealed partial class Dashboard : Window
     private void Refresh()
     {
         PlaceOnDisplay();
-        var cpu = WindowsNative.Cpu();
-        var load = WindowsNative.CpuPercent(lastCpu, cpu);
-        lastCpu = cpu;
-        var ram = WindowsNative.Memory();
-        metrics.Text = $"CPU {Percent(load)}    RAM {Percent(ram)}";
+        if (!smoke) _ = metrics.RefreshAsync();
         RefreshReaction();
     }
 
-    private static string Percent(double? value) => value.HasValue ? $"{value:0}%" : "unavailable";
+    internal bool TelemetryRendered => metrics.IsRendered;
 
     private void Import()
     {
