@@ -6,6 +6,8 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Calendar = System.Windows.Controls.Calendar;
 
@@ -47,13 +49,12 @@ internal sealed class Countdown
 
 internal sealed class LocalTimeWidgets : StackPanel
 {
-    private readonly TextBlock clock = new() { FontSize = 21 };
+    private readonly TextBlock clock = new() { FontSize = 18, FontWeight = FontWeights.SemiBold };
     private readonly TextBlock agendaTitle = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 5, 0, 2) };
     private readonly TextBlock agenda = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock timerLabel = new() { FontSize = 14 };
     private readonly Expander timerDetailsExpander = new() { Header = "_Timer and focus", Margin = new Thickness(0, 3, 0, 0) };
     private readonly CheckBox monday = new() { Content = "Start weeks on _Monday", IsChecked = true };
-    private readonly Expander calendarDetails = new() { Header = "_Calendar", Margin = new Thickness(0, 5, 0, 0) };
     private readonly Expander preferences = new() { Header = "Calendar _settings", Margin = new Thickness(0, 4, 0, 5) };
     private readonly Calendar calendar = new() { SelectionMode = CalendarSelectionMode.SingleDate };
     private readonly Grid weeks = new() { Margin = new Thickness(0, 32, 6, 0) };
@@ -72,19 +73,18 @@ internal sealed class LocalTimeWidgets : StackPanel
         entries = agendaEntries ?? [];
         clock.TextWrapping = TextWrapping.Wrap;
         Children.Add(clock);
-        var calendarContent = new StackPanel();
-        calendarDetails.Content = calendarContent;
-        Children.Add(calendarDetails);
         var calendarSettings = new StackPanel();
         preferences.Content = calendarSettings;
-        calendarContent.Children.Add(preferences);
+        Children.Add(preferences);
         var zonePicker = new ComboBox
         {
             ItemsSource = TimeZoneInfo.GetSystemTimeZones(),
             DisplayMemberPath = nameof(TimeZoneInfo.DisplayName),
             SelectedValuePath = nameof(TimeZoneInfo.Id),
             SelectedValue = TimeZoneInfo.Local.Id,
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            MaxWidth = 240,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            ToolTip = "Time zone for the clock and calendar"
         };
         calendarSettings.Children.Add(new Label { Content = "_Time zone", Target = zonePicker });
         calendarSettings.Children.Add(zonePicker);
@@ -104,18 +104,25 @@ internal sealed class LocalTimeWidgets : StackPanel
         minutes.TextChanged += (_, _) => RefreshTimer();
         calendar.IsTodayHighlighted = false; // Today follows the selected zone, not the host's Calendar highlight.
         calendar.DisplayMode = CalendarMode.Month;
+        // WPF's native calendar has a natural minimum size. Scale the calendar and
+        // ISO column together only when necessary, so neither one forces scrolling.
+        calendar.Language = XmlLanguage.GetLanguage(CultureInfo.CurrentCulture.IetfLanguageTag);
         AutomationProperties.SetName(calendar, "Calendar");
         var month = new StackPanel { Orientation = Orientation.Horizontal };
         month.Children.Add(weeks);
         month.Children.Add(calendar);
-        calendarContent.Children.Add(month);
+        Children.Add(new Viewbox
+        {
+            Child = month, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly,
+            HorizontalAlignment = HorizontalAlignment.Center
+        });
         calendar.SelectedDatesChanged += (_, _) => RefreshAgenda();
         calendar.DisplayDateChanged += (_, _) => RefreshWeeks();
         calendar.DisplayModeChanged += (_, _) => RefreshWeeks();
-        calendarContent.Children.Add(agendaTitle);
-        calendarContent.Children.Add(agenda);
+        Children.Add(agendaTitle);
+        Children.Add(agenda);
 
-        var timerActions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var timerActions = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
         timerActions.Children.Add(new Label { Content = "Countdown _minutes", Target = minutes });
         timerActions.Children.Add(minutes);
         AddButton(timerActions, "_Start countdown", () =>
@@ -181,7 +188,12 @@ internal sealed class LocalTimeWidgets : StackPanel
     private void RefreshAgenda()
     {
         var chosen = DateOnly.FromDateTime(calendar.SelectedDate ?? today.ToDateTime(TimeOnly.MinValue));
-        agendaTitle.Text = $"{chosen:D} · {LocalTime.IsoWeek(chosen)}{(chosen == today ? " · Today" : "")}";
+        agendaTitle.Text = $"{chosen:d} · {LocalTime.IsoWeek(chosen)}{(chosen == today ? " · Today" : "")}";
+        if (entries.Count == 0)
+        {
+            agenda.Visibility = Visibility.Collapsed;
+            return;
+        }
         var names = entries.Where(x => x.IsOn(chosen)).Select(x => x.Title).ToArray();
         agenda.Text = names.Length == 0 ? "No events scheduled." : string.Join(Environment.NewLine, names);
     }
@@ -221,13 +233,16 @@ internal sealed class LocalTimeWidgets : StackPanel
             }
         }
         calendar.IsTodayHighlighted = day == DateOnly.FromDateTime(DateTime.Today);
-        clock.Text = $"{local:t}  ·  Today: {day:d}  ·  {LocalTime.IsoWeek(day)}";
+        clock.Text = $"{local:t}  ·  Today: {day:d}";
         RefreshAgenda();
         // Keep invalid-input feedback visible until the user edits or starts a timer.
         if (timerLabel.Text != "Enter 1 to 1440 minutes.") RefreshTimer();
     }
 
-    internal bool CalendarSettingsCollapsed => !calendarDetails.IsExpanded && !preferences.IsExpanded;
+    internal bool CalendarSettingsCollapsed => !preferences.IsExpanded;
+
+    internal bool SidebarCalendarReady => calendar.IsVisible && calendar.ActualWidth > 0 &&
+        CalendarSettingsCollapsed && !timerDetailsExpander.IsExpanded;
 
     internal bool IsLive => clock.Text.Contains("Today:", StringComparison.Ordinal) &&
         agendaTitle.Text.Contains("-W", StringComparison.Ordinal) && timerLabel.Text == "Timer ready";

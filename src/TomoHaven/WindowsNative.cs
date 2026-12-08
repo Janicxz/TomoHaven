@@ -58,13 +58,16 @@ internal static class WindowsNative
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetLastInputInfo(ref LastInput input);
 
+    internal const int SidebarWidth = 380;
+    internal const int SidebarHeight = 840;
+
     internal static Rectangle SidebarBounds(Rectangle work, uint dpi)
     {
         if (work.Width <= 0 || work.Height <= 0) return Rectangle.Empty;
         double scale = (dpi is >= 48 and <= 768 ? dpi : 96) / 96.0;
         int inset = Math.Min((int)Math.Round(14 * scale), Math.Min(work.Width - 1, work.Height - 1) / 2);
-        int width = Math.Max(1, Math.Min((int)Math.Round(350 * scale), Math.Min(work.Width - 2 * inset, work.Width * 3 / 5)));
-        int height = Math.Max(1, Math.Min((int)Math.Round(700 * scale), Math.Min(work.Height - 2 * inset, work.Height * 4 / 5)));
+        int width = Math.Max(1, Math.Min((int)Math.Round(SidebarWidth * scale), Math.Min(work.Width - 2 * inset, work.Width * 3 / 5)));
+        int height = Math.Max(1, Math.Min((int)Math.Round(SidebarHeight * scale), Math.Min(work.Height - 2 * inset, (int)(work.Height * 0.88))));
         return new Rectangle(work.Right - inset - width, work.Top + inset, width, height);
     }
 

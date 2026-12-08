@@ -120,8 +120,8 @@ internal static class Program
                 Check(profiles.Read().Message is not null && profiles.Read().Data.IsValid(), "corrupt profiles fall back safely");
                 var work = new System.Drawing.Rectangle(-1920, 40, 1920, 1040);
                 var sidebar = WindowsNative.SidebarBounds(work, 144);
-                Check(work.Contains(sidebar) && sidebar.Width == 525 && sidebar.Right == -21 &&
-                    sidebar.Height < work.Height, "right sidebar respects working area, negative coordinates and monitor scaling");
+                Check(work.Contains(sidebar) && sidebar.Width == 570 && sidebar.Right == -21 &&
+                    sidebar.Height == 915, "right sidebar respects working area, negative coordinates and monitor scaling");
                 var tiny = new System.Drawing.Rectangle(0, 0, 480, 300);
                 Check(tiny.Contains(WindowsNative.SidebarBounds(tiny, 192)), "sidebar fits small work area");
                 var files = new LayoutFiles(root);

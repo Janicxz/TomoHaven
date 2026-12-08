@@ -2,27 +2,24 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace TomoHaven;
 
 internal sealed class TelemetryWidget : StackPanel
 {
-    private readonly Expander details = new() { Header = "_Graphs and top processes", Margin = new Thickness(0, 4, 0, 0) };
-    private readonly TextBlock adapters = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11 };
+    private readonly Expander details = new() { Header = "_Top processes", Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
-    private readonly ListBox cpuRanks = new() { MaxHeight = 210, MinWidth = 160 };
-    private readonly ListBox ramRanks = new() { MaxHeight = 210, MinWidth = 160 };
-    private readonly ComboBox rankCount = new() { ItemsSource = new[] { 5, 10 }, SelectedIndex = 0, MinWidth = 60,
+    private readonly ListBox cpuRanks = new() { MaxHeight = 150 };
+    private readonly ListBox ramRanks = new() { MaxHeight = 150 };
+    private readonly ComboBox rankCount = new() { ItemsSource = new[] { 5, 10 }, SelectedIndex = 0, Width = 64,
         HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly (TextBlock Label, Canvas Graph)[] lines = new (TextBlock, Canvas)[4];
+    private readonly (TextBlock Label, Sparkline Graph)[] lines = new (TextBlock, Sparkline)[4];
     private readonly Queue<(double? Cpu, double? Ram, double? Gpu, double? Vram)> history = new();
     private const int HistoryLimit = 60;
     private TelemetrySampler? sampler;
@@ -36,31 +33,33 @@ internal sealed class TelemetryWidget : StackPanel
     internal TelemetryWidget()
     {
         Children.Add(new TextBlock { Text = "System overview", FontSize = 16, FontWeight = FontWeights.SemiBold });
-        var graphs = new StackPanel();
+        var processes = new StackPanel();
         var summary = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 4, 0, 0) };
         Children.Add(summary);
         for (int i = 0; i < lines.Length; i++)
         {
-            var label = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 5, 2) };
-            var graph = new Canvas { Width = 180, Height = 28, HorizontalAlignment = HorizontalAlignment.Left,
-                IsHitTestVisible = false, Margin = new Thickness(0, 0, 0, 4) };
+            var label = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis };
+            var graph = new Sparkline { Height = 23, IsHitTestVisible = false, Margin = new Thickness(0, 3, 0, 0) };
+            graph.SetResourceReference(Sparkline.InkProperty, ThemeVisual.AccentKey);
+            var tile = new StackPanel { Margin = new Thickness(0, 0, i % 2 == 0 ? 8 : 0, 5) };
+            tile.Children.Add(label);
+            tile.Children.Add(graph);
             lines[i] = (label, graph);
-            summary.Children.Add(label);
-            graphs.Children.Add(new TextBlock { Text = (new[] { "CPU", "RAM", "GPU", "Dedicated VRAM" })[i] });
-            graphs.Children.Add(graph);
+            summary.Children.Add(tile);
         }
-        details.Content = graphs;
+        details.Content = processes;
         details.Expanded += (_, _) => nextRead = default;
         Children.Add(details);
-        graphs.Children.Add(adapters);
-        graphs.Children.Add(new Label { Content = "Show _top processes", Target = rankCount });
-        graphs.Children.Add(rankCount);
-        graphs.Children.Add(new Label { Content = "Top CPU · % of machine capacity", Target = cpuRanks });
+        ScrollViewer.SetHorizontalScrollBarVisibility(cpuRanks, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(ramRanks, ScrollBarVisibility.Disabled);
+        processes.Children.Add(new Label { Content = "Show _top processes", Target = rankCount });
+        processes.Children.Add(rankCount);
+        processes.Children.Add(new Label { Content = "Top CPU", ToolTip = "Percentage of machine capacity", Target = cpuRanks });
         AutomationProperties.SetName(cpuRanks, "Top CPU processes");
-        graphs.Children.Add(cpuRanks);
-        graphs.Children.Add(new Label { Content = "Top RAM · working set", Target = ramRanks });
+        processes.Children.Add(cpuRanks);
+        processes.Children.Add(new Label { Content = "Top RAM · working set", Target = ramRanks });
         AutomationProperties.SetName(ramRanks, "Top RAM processes");
-        graphs.Children.Add(ramRanks);
+        processes.Children.Add(ramRanks);
         var taskManager = new Button { Content = "_Open Task Manager", HorizontalAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0) };
         taskManager.Click += (_, _) =>
@@ -74,8 +73,8 @@ internal sealed class TelemetryWidget : StackPanel
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
             { status.Text = "Windows Task Manager could not be opened."; }
         };
-        graphs.Children.Add(taskManager);
-        graphs.Children.Add(status);
+        processes.Children.Add(taskManager);
+        processes.Children.Add(status);
         rankCount.SelectionChanged += (_, _) => RenderRanks();
         Render(new SystemSample(null, null, [], []), captureHistory: false);
     }
@@ -140,8 +139,13 @@ internal sealed class TelemetryWidget : StackPanel
         Draw(2, "GPU", sample.Gpu, "%", history.Select(x => x.Gpu).ToArray(), 100);
         Draw(3, "VRAM", sample.DedicatedMiB, " MiB",
             history.Select(x => x.Vram).ToArray(), Math.Max(1, history.Select(x => x.Vram).Max() ?? 1));
-        adapters.Text = sample.Adapters.Length == 0 ? "" : string.Join(Environment.NewLine, sample.Adapters.Take(8)
-            .Select(x => $"{x.Id}: {Format(x.Busy, "%")} · {Format(x.DedicatedMiB, " MiB")}"));
+        if (sample.Adapters.Length > 0)
+        {
+            var adapterDetails = string.Join(Environment.NewLine, sample.Adapters.Take(8)
+                .Select(x => $"{x.Id}: {Format(x.Busy, "%")} · {Format(x.DedicatedMiB, " MiB")}"));
+            lines[2].Label.ToolTip = $"{lines[2].Label.Text}{Environment.NewLine}{adapterDetails}";
+            lines[3].Label.ToolTip = $"{lines[3].Label.Text}{Environment.NewLine}{adapterDetails}";
+        }
         latestRank = sample.Processes;
         RenderRanks();
     }
@@ -152,19 +156,53 @@ internal sealed class TelemetryWidget : StackPanel
     {
         var (label, graph) = lines[index];
         label.Text = $"{title}: {Format(value, suffix)}";
-        graph.Children.Clear();
-        Polyline? line = null;
-        for (int i = 0; i < samples.Length; i++)
+        label.ToolTip = label.Text;
+        graph.Update(samples, bound);
+    }
+
+    private sealed class Sparkline : FrameworkElement
+    {
+        internal static readonly DependencyProperty InkProperty = DependencyProperty.Register(
+            "Ink", typeof(Brush), typeof(Sparkline),
+            new FrameworkPropertyMetadata(SystemColors.HighlightBrush, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        private double?[] samples = [];
+        private double bound = 1;
+
+        internal void Update(double?[] history, double upperBound)
         {
-            if (samples[i] is not double point) { line = null; continue; }
-            if (line is null)
+            samples = history;
+            bound = upperBound;
+            InvalidateVisual();
+        }
+
+        protected override void OnRender(DrawingContext drawing)
+        {
+            base.OnRender(drawing);
+            if (ActualWidth <= 3 || ActualHeight <= 3 || GetValue(InkProperty) is not Brush ink) return;
+            double width = ActualWidth - 2;
+            double height = ActualHeight - 2;
+            var border = new Pen(ink, 1);
+            drawing.PushOpacity(0.35);
+            drawing.DrawLine(border, new Point(1, height), new Point(width, height));
+            drawing.Pop();
+
+            var pen = new Pen(ink, 1.5);
+            Point? previous = null;
+            for (int i = 0; i < samples.Length; i++)
             {
-                line = new Polyline { StrokeThickness = 1.5 };
-                line.SetResourceReference(Shape.StrokeProperty, ThemeVisual.AccentKey);
-                graph.Children.Add(line);
+                if (samples[i] is not double value)
+                {
+                    previous = null;
+                    continue;
+                }
+                var point = new Point(
+                    1 + (HistoryLimit - samples.Length + i) * (width - 1) / (HistoryLimit - 1),
+                    height - Math.Clamp(value / bound, 0, 1) * (height - 1));
+                if (previous is { } start) drawing.DrawLine(pen, start, point);
+                else drawing.DrawEllipse(ink, null, point, 0.9, 0.9);
+                previous = point;
             }
-            line.Points.Add(new Point((HistoryLimit - samples.Length + i) * 179.0 / (HistoryLimit - 1),
-                27 - Math.Clamp(point / bound, 0, 1) * 26));
         }
     }
 
@@ -184,5 +222,6 @@ internal sealed class TelemetryWidget : StackPanel
     }
 
     internal bool IsRendered => lines[0].Label.Text.StartsWith("CPU:", StringComparison.Ordinal) && cpuRanks.Items.Count >= 1;
+    internal bool GraphsVisibleByDefault => !details.IsExpanded && lines.All(x => x.Graph.IsVisible && x.Graph.ActualWidth > 0);
     internal int HistoryCount => history.Count;
 }
