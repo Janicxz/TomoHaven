@@ -32,9 +32,13 @@ manifest=SHA256SUMS.txt
 cmp <(printf '%s\n' "${payload[@]}" | LC_ALL=C sort) <(sed -nE 's/^[0-9a-f]{64}  ([A-Za-z0-9._-]+)$/\1/p' "$manifest" | LC_ALL=C sort)
 [[ $(wc -l < "$manifest") -eq ${#payload[@]} ]]
 sha256sum --strict --check "$manifest"
-cmp BUILD.txt <(printf 'Version: %s\nChannel: %s\nBuild: %s\nCommit: %s\n' "$RELEASE_VERSION" "$RELEASE_CHANNEL" "$RELEASE_BUILD_ID" "$GITHUB_SHA")
-unzip -p "$portable" BUILD.txt | cmp BUILD.txt -
-unzip -p "$source_archive" VERSION | cmp <(printf '%s\n' "$RELEASE_VERSION") -
+cmp BUILD.txt <(printf 'Version: %s\nChannel: %s\nBuild: %s\nCommit: %s\n' "$RELEASE_VERSION" "$RELEASE_CHANNEL" "$RELEASE_BUILD_ID" "$GITHUB_SHA") ||
+  { echo 'Build metadata does not match the requested release.' >&2; exit 1; }
+unzip -p "$portable" BUILD.txt | cmp BUILD.txt - ||
+  { echo 'The portable app contains different build metadata.' >&2; exit 1; }
+# git archive on a Windows runner may apply CRLF conversion to text.
+unzip -p "$source_archive" VERSION | sed 's/\r$//' | cmp <(printf '%s\n' "$RELEASE_VERSION") - ||
+  { echo 'The source archive has a different product version.' >&2; exit 1; }
 
 # Never overwrite a release, its binaries, or a previously bound tag on a rerun.
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1 ||
