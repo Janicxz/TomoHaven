@@ -46,22 +46,12 @@ internal sealed partial class Dashboard
         System.Windows.Automation.AutomationProperties.SetLiveSetting(reactionText, System.Windows.Automation.AutomationLiveSetting.Polite);
         reactionBubble.Children.Add(shell);
         reactionBubble.Children.Add(tail);
-        var scene = new Grid { ClipToBounds = true };
-        scene.Children.Add(new Viewbox
+        var artwork = new Viewbox
         {
             Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = poseStage,
             MaxHeight = PoseStageHeight
-        });
-        // Canvas measures children with infinite space but reports no desired size.
-        // The sprite alone determines the row height, even for long dialogue.
-        var overlay = new Canvas { IsHitTestVisible = false, ClipToBounds = true };
-        var speechLane = new Grid { Width = 0 };
-        speechLane.Children.Add(reactionBubble);
-        overlay.Children.Add(speechLane);
-        Canvas.SetTop(speechLane, 4);
-        overlay.SizeChanged += (_, e) => speechLane.Width = e.NewSize.Width;
-        scene.Children.Add(overlay);
-        pet.Children.Add(scene);
+        };
+        pet.Children.Add(new CompanionScene(artwork, reactionBubble));
         AddButton(actions, "Companion _Studio…", OpenMinionStudio);
         AddButton(actions, "_Open PNG", Import);
         AddButton(actions, "Open _folder", OpenMinionFolder);
@@ -267,7 +257,8 @@ internal sealed partial class Dashboard
         companion.VerticalAlignment = VerticalAlignment.Top;
         companion.Margin = new Thickness((PoseStageWidth - companion.Width) * model.AnchorX, (PoseStageHeight - companion.Height) * model.AnchorY, 0, 0);
         companion.Source = p.Image;
-        RenderOptions.SetBitmapScalingMode(companion, BitmapScalingMode.HighQuality);
+        RenderOptions.SetBitmapScalingMode(companion, p.Image.PixelWidth <= 64 && p.Image.PixelHeight <= 64
+            ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
     }
 
     private void ClearPackage()

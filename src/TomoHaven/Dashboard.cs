@@ -76,6 +76,7 @@ internal sealed partial class Dashboard : Window
                 metrics.Suspend();
                 media.Suspend();
                 resourceRules.Suspend();
+                ClearCompanionSample();
                 applied = null;
                 RefreshReaction();
             }
@@ -156,8 +157,9 @@ internal sealed partial class Dashboard : Window
     {
         PlaceOnDisplay();
         if (!smoke && WindowState != WindowState.Minimized)
-            _ = metrics.RefreshAsync(NeedsResourceSamples(), ConsumeResourceSample);
-        else if (!smoke) { metrics.Suspend(); resourceRules.Suspend(); }
+            _ = metrics.RefreshAsync(NeedsResourceSamples() ||
+                (runtimeReady && minionOptions.Click && !pausedMinion && !muteMinion && poseStage.IsVisible), ConsumeResourceSample);
+        else if (!smoke) { metrics.Suspend(); resourceRules.Suspend(); ClearCompanionSample(); }
         if (!smoke && WindowState != WindowState.Minimized) _ = media.RefreshAsync();
         else if (!smoke) media.Suspend();
         RefreshReaction();

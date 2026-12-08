@@ -60,6 +60,15 @@ internal sealed class MinionRuntime(Random random)
         return Offer(kind, Describe(kind) with { State = reply.Pose, Line = reply.Text }, now, local, c);
     }
 
+    internal void OfferClickReport(string report, TimeSpan now, TimeOnly local, MinionContext c)
+    {
+        // Direct clicks are answers, not background chatter: neither a hover nor
+        // a speech cooldown should cause a reading to be delayed or dropped.
+        if (!c.Visible || c.Paused || (!c.Visual && !CanSpeak(c, local))) return;
+        pending.RemoveAll(p => p.Kind is MinionCue.Click or MinionCue.Hover);
+        Start(MinionCue.Click, new(behavior.Click.Pose, report, 4, 5, 0), now, local, c, immediateText: true);
+    }
+
     internal bool OfferResource(ResourceAlert resource, TimeSpan now, TimeOnly local, MinionContext c)
     {
         var key = resource.Kind switch
@@ -105,14 +114,14 @@ internal sealed class MinionRuntime(Random random)
         return true;
     }
 
-    private void Start(MinionCue kind, Cue cue, TimeSpan now, TimeOnly local, MinionContext c, bool allowText = true)
+    private void Start(MinionCue kind, Cue cue, TimeSpan now, TimeOnly local, MinionContext c, bool allowText = true, bool immediateText = false)
     {
         active = kind;
         activeConfig = cue;
         end = now.Add(TimeSpan.FromSeconds(cue.Hold));
         redraw = true;
         bubble = null;
-        if (allowText && cue.Line.Length != 0 && (now >= nextLine || cue.Priority >= 5) && CanSpeak(c, local))
+        if (allowText && cue.Line.Length != 0 && (immediateText || now >= nextLine || cue.Priority >= 5) && CanSpeak(c, local))
         {
             bubble = cue.Line;
             bubbleUntil = end;
