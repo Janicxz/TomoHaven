@@ -60,6 +60,8 @@ internal sealed partial class Dashboard
             if (settingsCog.Background is not SolidColorBrush button ||
                 !ThemePalette.TryColor(ThemePalette.Cyber.Surface, out var surface) || button.Color != surface)
                 throw new InvalidOperationException("Dashboard button did not inherit the Cyberpunk theme");
+            if (!localTime.CalendarUsesSurface(surface))
+                throw new InvalidOperationException("The selected day and Cyberpunk calendar did not render.");
             Directory.CreateDirectory(output);
             Capture(Content as FrameworkElement, Path.Combine(output, "cyberpunk-dashboard.png"));
             Capture(editor.Content as FrameworkElement, Path.Combine(output, "cyberpunk-editor.png"));
