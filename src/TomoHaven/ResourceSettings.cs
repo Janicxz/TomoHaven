@@ -69,6 +69,7 @@ internal sealed partial class Dashboard
     {
         if (smoke || !IsVisible) return;
         var dlg = new ResourceSettings(resourcePreferences, minion, companion.Source as BitmapSource) { Owner = this };
+        StyleDialog(dlg);
         if (dlg.ShowDialog() != true || dlg.Saved is not { } next) return;
         string? temp = null;
         try
