@@ -63,8 +63,9 @@ internal sealed class LayoutSettings : Window
         displays.DisplayMemberPath = nameof(WindowsNative.Display.Label);
         displays.SelectedValuePath = nameof(WindowsNative.Display.Id);
         var rows = monitors.Prepend(new WindowsNative.Display(null, "Primary display (automatic)", null));
-        if (layout.Monitor is not null && monitors.All(x => x.Id != layout.Monitor))
-            rows = rows.Append(new WindowsNative.Display(layout.Monitor, "Saved display (currently disconnected)", null));
+        string? savedDisplay = layout.Position?.DisplayId ?? layout.Monitor;
+        if (savedDisplay is not null && monitors.All(x => x.Id != savedDisplay))
+            rows = rows.Append(new WindowsNative.Display(savedDisplay, "Saved display (currently disconnected)", null));
         displays.ItemsSource = rows.ToArray();
         templates.ItemsSource = LayoutDocument.Templates;
         profiles.ItemsSource = LayoutDocument.Profiles;
@@ -107,7 +108,8 @@ internal sealed class LayoutSettings : Window
         {
             profiles.SelectedItem = value.Profile;
             templates.SelectedItem = value.Template == "Sidekick columns" ? "Right sidebar" : value.Template;
-            var choice = ((WindowsNative.Display[])displays.ItemsSource).FirstOrDefault(d => d.Id == value.Monitor);
+            string? specifiedDisplay = value.Position?.DisplayId ?? value.Monitor;
+            var choice = ((WindowsNative.Display[])displays.ItemsSource).FirstOrDefault(d => d.Id == specifiedDisplay);
             displays.SelectedItem = choice ?? ((WindowsNative.Display[])displays.ItemsSource)[0];
             FillSlots(value);
             scale.Value = value.Scale;
@@ -122,13 +124,19 @@ internal sealed class LayoutSettings : Window
         slots[2].SelectedItem = value.Third;
     }
 
-    private LayoutDocument ReadForm() => original with
+    private LayoutDocument ReadForm()
     {
-        Template = (string)templates.SelectedItem, Profile = (string)profiles.SelectedItem,
-        Monitor = (displays.SelectedItem as WindowsNative.Display)?.Id,
-        First = (string)slots[0].SelectedItem, Second = (string)slots[1].SelectedItem, Third = (string)slots[2].SelectedItem,
-        Scale = scale.Value
-    };
+        string? selectedDisplay = (displays.SelectedItem as WindowsNative.Display)?.Id;
+        bool displayChanged = selectedDisplay != (original.Position?.DisplayId ?? original.Monitor);
+        return original with
+        {
+            Template = (string)templates.SelectedItem, Profile = (string)profiles.SelectedItem,
+            Monitor = displayChanged ? selectedDisplay : original.Monitor,
+            Position = displayChanged ? null : original.Position,
+            First = (string)slots[0].SelectedItem, Second = (string)slots[1].SelectedItem, Third = (string)slots[2].SelectedItem,
+            Scale = scale.Value
+        };
+    }
 
     private void Save(LayoutDocument value)
     {

@@ -27,9 +27,12 @@ internal static class WindowsNative
         return new Display(id, label, screen, screen.Primary);
     }).ToArray();
 
-    internal static Display? ResolveDisplay(Display[] screens, string? preferred) =>
-        (preferred is null ? null : screens.FirstOrDefault(s => string.Equals(s.Id, preferred, StringComparison.OrdinalIgnoreCase)))
-        ?? screens.FirstOrDefault(s => s.Primary) ?? screens.FirstOrDefault();
+    internal static Display? ResolveDisplay(Display[] screens, string? preferred, SidebarPosition? position = null)
+    {
+        Display? Find(string? id) => id is null ? null :
+            screens.FirstOrDefault(s => string.Equals(s.Id, id, StringComparison.OrdinalIgnoreCase));
+        return Find(position?.DisplayId) ?? Find(preferred) ?? screens.FirstOrDefault(s => s.Primary) ?? screens.FirstOrDefault();
+    }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DisplayDevice
@@ -61,15 +64,36 @@ internal static class WindowsNative
     internal const int SidebarWidth = 380;
     internal const int SidebarHeight = 840;
 
-    internal static Rectangle SidebarBounds(Rectangle work, uint dpi)
+    internal static Rectangle SidebarBounds(Rectangle work, uint dpi, SidebarPosition? position = null)
     {
         if (work.Width <= 0 || work.Height <= 0) return Rectangle.Empty;
         double scale = (dpi is >= 48 and <= 768 ? dpi : 96) / 96.0;
         int inset = Math.Min((int)Math.Round(14 * scale), Math.Min(work.Width - 1, work.Height - 1) / 2);
         int width = Math.Max(1, Math.Min((int)Math.Round(SidebarWidth * scale), Math.Min(work.Width - 2 * inset, work.Width * 3 / 5)));
         int height = Math.Max(1, Math.Min((int)Math.Round(SidebarHeight * scale), Math.Min(work.Height - 2 * inset, (int)(work.Height * 0.88))));
+        if (position is { } saved && saved.IsValid())
+            return new Rectangle(work.Left + (int)Math.Round((work.Width - width) * saved.X),
+                work.Top + (int)Math.Round((work.Height - height) * saved.Y), width, height);
         return new Rectangle(work.Right - inset - width, work.Top + inset, width, height);
     }
+
+    internal static SidebarPosition CaptureSidebarPosition(string displayId, Rectangle work, uint dpi, Point current)
+    {
+        var size = SidebarBounds(work, dpi).Size;
+        static double Fraction(int offset, int range) => range > 0 ? Math.Clamp((double)offset / range, 0, 1) : 0;
+        return new SidebarPosition(displayId, Fraction(current.X - work.Left, work.Width - size.Width),
+            Fraction(current.Y - work.Top, work.Height - size.Height));
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    internal static Rectangle? WindowBounds(nint window) =>
+        GetWindowRect(window, out var r) && r.Right > r.Left && r.Bottom > r.Top
+            ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : null;
+
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(nint window, out NativeRect rectangle);
 
     internal static uint DisplayDpi(Rectangle work)
     {

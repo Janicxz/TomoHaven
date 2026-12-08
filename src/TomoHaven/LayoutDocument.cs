@@ -6,8 +6,17 @@ using System.Text.Json.Serialization;
 
 namespace TomoHaven;
 
+// Fractions locate the sidebar within a monitor's available travel.
+// The record is null for the original automatic right-edge placement.
+internal sealed record SidebarPosition(string DisplayId, double X, double Y)
+{
+    internal bool IsValid() => DisplayId is { Length: > 0 and <= 512 } && !string.IsNullOrWhiteSpace(DisplayId) &&
+        double.IsFinite(X) && X is >= 0 and <= 1 && double.IsFinite(Y) && Y is >= 0 and <= 1;
+}
+
 internal sealed record LayoutDocument(int Version, string Template, string Profile, string? Monitor,
-    string First, string Second, string Third, double Split, double Scale, bool AlwaysOnTop = false)
+    string First, string Second, string Third, double Split, double Scale, bool AlwaysOnTop = false,
+    SidebarPosition? Position = null)
 {
     internal static readonly string[] Templates = ["Right sidebar", "Center stage", "Utility only"];
     internal static readonly string[] Profiles = ["Everyday", "Gaming", "Work / Study", "Programmer", "Relax"];
@@ -26,7 +35,7 @@ internal sealed record LayoutDocument(int Version, string Template, string Profi
         string[] active = [First, Second, Third];
         if (Version != 1 || (Template != "Sidekick columns" && !Templates.Contains(Template)) || !Profiles.Contains(Profile) ||
             Monitor is { Length: > 512 } || !double.IsFinite(Split) || Split < 0.25 || Split > 0.75 ||
-            !double.IsFinite(Scale) || Scale < 0.75 || Scale > 1.5 || !active.All(Widgets.Contains))
+            !double.IsFinite(Scale) || Scale < 0.75 || Scale > 1.5 || Position?.IsValid() == false || !active.All(Widgets.Contains))
             return false;
         var placed = active.Where(x => x != "Empty").ToArray();
         return placed.Length > 0 && placed.Distinct(StringComparer.Ordinal).Count() == placed.Length;

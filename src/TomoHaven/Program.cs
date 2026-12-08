@@ -125,6 +125,16 @@ internal static class Program
                     sidebar.Height == 915, "right sidebar respects working area, negative coordinates and monitor scaling");
                 var tiny = new System.Drawing.Rectangle(0, 0, 480, 300);
                 Check(tiny.Contains(WindowsNative.SidebarBounds(tiny, 192)), "sidebar fits small work area");
+                var dragged = new System.Drawing.Point(-1715, 92);
+                var position = WindowsNative.CaptureSidebarPosition("interface:remote", work, 144, dragged);
+                var restoredPosition = WindowsNative.SidebarBounds(work, 144, position);
+                Check(restoredPosition.Location == dragged && position.IsValid() &&
+                    tiny.Contains(WindowsNative.SidebarBounds(tiny, 192, position)),
+                    "drag restores physical coordinates on the original screen and fits changed DPI/work area");
+                var outside = WindowsNative.CaptureSidebarPosition("interface:remote", work, 144,
+                    new System.Drawing.Point(work.Left - 22, work.Bottom + 100));
+                Check(outside.X == 0 && outside.Y == 1 && work.Contains(WindowsNative.SidebarBounds(work, 144, outside)),
+                    "drag beyond the working area is clamped");
                 var files = new LayoutFiles(root);
                 Check(LayoutDocument.Preset("Sidekick columns").IsValid(), "legacy two-column preferences still load");
                 var wizard = new LayoutSettings(files, LayoutDocument.Preset("Right sidebar"), [], true,
@@ -140,9 +150,10 @@ internal static class Program
                 File.WriteAllText(files.PathName, """
                     {"version":1,"template":"Right sidebar","profile":"Everyday","monitor":null,"first":"Companion","second":"Clock and timer","third":"System overview","split":0.4,"scale":1}
                     """);
-                Check(files.Read().Layout is { AlwaysOnTop: false }, "older layouts default to unpinned");
-                files.Save(layout with { AlwaysOnTop = true });
-                Check(files.Startup().Layout.AlwaysOnTop, "always-on-top preference survives restart");
+                Check(files.Read().Layout is { AlwaysOnTop: false, Position: null }, "older layouts default to unpinned and auto-positioned");
+                files.Save(layout with { AlwaysOnTop = true, Position = position });
+                Check(files.Startup().Layout is { AlwaysOnTop: true } remembered && remembered.Position == position,
+                    "always-on-top and placement survive restart");
                 files.Save(layout);
                 Check(files.Startup() is var loaded && loaded.Layout == layout && !loaded.IsFirstRun, "layout roundtrip");
                 File.WriteAllText(files.PathName, "{ invalid");
@@ -153,7 +164,12 @@ internal static class Program
                 WindowsNative.Display remote = new("interface:remote", "Remote", null);
                 Check(WindowsNative.ResolveDisplay([remote, primary], layout.Monitor) == remote
                     && WindowsNative.ResolveDisplay([primary], layout.Monitor) == primary
-                    && WindowsNative.ResolveDisplay([primary, remote], layout.Monitor) == remote, "monitor identity and reconnect fallback");
+                    && WindowsNative.ResolveDisplay([primary, remote], layout.Monitor) == remote &&
+                    WindowsNative.ResolveDisplay([remote, primary], primary.Id, position) == remote &&
+                    WindowsNative.ResolveDisplay([primary], primary.Id, position) == primary &&
+                    WindowsNative.ResolveDisplay([primary, remote], primary.Id, position) == remote &&
+                    !(layout with { Position = position with { Y = -1 } }).IsValid(),
+                    "dragged monitor takes priority, reconnect restores it and invalid positions are rejected");
             }
             finally
             {
