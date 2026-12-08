@@ -11,7 +11,7 @@ internal sealed record LayoutDocument(int Version, string Template, string Profi
 {
     internal static readonly string[] Templates = ["Sidekick columns", "Center stage", "Utility only"];
     internal static readonly string[] Profiles = ["Everyday", "Gaming", "Work / Study", "Programmer", "Relax"];
-    internal static readonly string[] Widgets = ["System overview", "Clock and timer", "Companion", "Empty"];
+    internal static readonly string[] Widgets = ["System overview", "Clock and timer", "Companion", "Media and audio", "Empty"];
 
     internal static LayoutDocument Preset(string template) => template switch
     {
