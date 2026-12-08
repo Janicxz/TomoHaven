@@ -169,6 +169,7 @@ internal sealed partial class Dashboard
             {
                 "System overview" => metrics,
                 "Clock and timer" => clockWidget,
+                "Media and audio" => media,
                 "Companion" => companionWidget,
                 _ => null
             };

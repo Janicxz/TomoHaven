@@ -12,6 +12,8 @@ namespace TomoHaven;
 internal sealed partial class Dashboard : Window
 {
     private readonly TelemetryWidget metrics = new();
+    private readonly MediaPane media = new(new WindowsMediaAudio());
+    private bool? microphoneMuted;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock reactionText = new() { FontSize = 20 };
     private readonly Image companion = new() { Width = 224, Height = 160, Stretch = Stretch.Uniform };
@@ -37,6 +39,7 @@ internal sealed partial class Dashboard : Window
         using (var stock = Pose.StockPng()) companion.Source = Pose.Load(stock);
         RenderOptions.SetBitmapScalingMode(companion, BitmapScalingMode.NearestNeighbor);
         var panel = new StackPanel { Margin = new Thickness(28) };
+        media.MuteChanged += muted => { microphoneMuted = muted; RefreshReaction(); };
         InitLayout(panel);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -62,17 +65,19 @@ internal sealed partial class Dashboard : Window
             {
                 timer.Stop();
                 metrics.Suspend();
+                media.Suspend();
                 resourceRules.Suspend();
                 applied = null;
                 RefreshReaction();
             }
         };
-        StateChanged += (_, _) => RefreshReaction();
+        StateChanged += (_, _) => Refresh();
         timer.Tick += (_, _) => Refresh();
         Closed += (_, _) =>
         {
             timer.Stop();
             metrics.Close();
+            media.Close();
             if (source is { IsDisposed: false })
             {
                 UnregisterProfileKey();
@@ -143,6 +148,8 @@ internal sealed partial class Dashboard : Window
         if (!smoke && WindowState != WindowState.Minimized)
             _ = metrics.RefreshAsync(NeedsResourceSamples(), ConsumeResourceSample);
         else if (!smoke) { metrics.Suspend(); resourceRules.Suspend(); }
+        if (!smoke && WindowState != WindowState.Minimized) _ = media.RefreshAsync();
+        else if (!smoke) media.Suspend();
         RefreshReaction();
     }
 
