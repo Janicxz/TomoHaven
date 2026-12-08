@@ -16,7 +16,6 @@ internal sealed partial class Dashboard : Window
     private readonly TextBlock reactionText = new() { FontSize = 20 };
     private readonly Image companion = new() { Width = 224, Height = 160, Stretch = Stretch.Uniform };
     private readonly LocalTimeWidgets localTime = new();
-    private readonly Reaction reaction = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly bool smoke;
     private Drawing.Rectangle? applied;
@@ -63,8 +62,10 @@ internal sealed partial class Dashboard : Window
             {
                 timer.Stop();
                 applied = null;
+                RefreshReaction();
             }
         };
+        StateChanged += (_, _) => RefreshReaction();
         timer.Tick += (_, _) => Refresh();
         Closed += (_, _) =>
         {
@@ -167,21 +168,5 @@ internal sealed partial class Dashboard : Window
         }
     }
 
-    internal void Trigger()
-    {
-        reaction.Trigger(DateTimeOffset.UtcNow);
-        RefreshReaction();
-    }
-
-    private void RefreshReaction()
-    {
-        bool active = reaction.Active(DateTimeOffset.UtcNow);
-        companion.Opacity = active ? 0.65 : 1;
-        reactionText.Visibility = muteMinion ? Visibility.Collapsed : Visibility.Visible;
-        reactionText.Text = active ? "Companion reaction: hello!" : "Companion idle";
-    }
-
     internal bool LocalTimeRendered => localTime.IsLive;
-
-    internal bool ReactionRendered => companion.Source is not null && reactionText.Text == "Companion reaction: hello!";
 }

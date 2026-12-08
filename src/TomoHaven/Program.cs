@@ -48,11 +48,7 @@ internal static class Program
             bad[16] = 127;
             try { Pose.Load(new MemoryStream(bad)); throw new InvalidOperationException("oversized PNG accepted"); }
             catch (InvalidDataException) { }
-            var reaction = new Reaction();
-            var t = DateTimeOffset.UnixEpoch;
-            Check(!reaction.Active(t), "initial idle");
-            reaction.Trigger(t);
-            Check(reaction.Active(t.AddSeconds(2)) && !reaction.Active(t.AddSeconds(3)), "reaction expiry");
+            MinionRuntimeTests.Run();
             Check(WindowsNative.CpuPercent((100, 200), (125, 300)) == 75
                 && WindowsNative.CpuPercent((100, 200), (90, 300)) is null, "CPU math");
             Check(WindowsNative.Cpu() is not null && WindowsNative.Memory() is <= 100, "native CPU/RAM");
@@ -166,7 +162,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion package round-trip and hot reload, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile validation, and native/synthetic telemetry." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile validation, and native/synthetic telemetry." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

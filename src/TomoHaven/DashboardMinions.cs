@@ -38,8 +38,14 @@ internal sealed partial class Dashboard
         poseList.DisplayMemberPath = "File";
         poseList.Visibility = Visibility.Collapsed;
         System.Windows.Automation.AutomationProperties.SetName(poseList, "Preview pose");
-        poseList.SelectionChanged += (_, _) => RenderMinionPose();
+        poseList.SelectionChanged += (_, _) =>
+        {
+            if (selectingPose || poseList.SelectedItem is not MinionVariant) return;
+            pinPreview.IsChecked = true;
+            RefreshReaction();
+        };
         pet.Children.Add(poseList);
+        pet.Children.Add(pinPreview);
         pet.Children.Add(minionStatus);
         pet.AllowDrop = true;
         pet.DragOver += (_, e) =>
@@ -83,6 +89,7 @@ internal sealed partial class Dashboard
             catch (Exception ex) when (MinionPackage.IsInputError(ex)) { minionStatus.Text = "Text preference couldn't be saved."; }
         };
         pet.Children.Add(mute);
+        InitMinionRuntime(pet);
         minionDebounce.Tick += (_, _) => { minionDebounce.Stop(); _ = ReloadMinionAsync(); };
         Closed += (_, _) =>
         {
@@ -196,17 +203,29 @@ internal sealed partial class Dashboard
     {
         string? selected = preserveSelection ? (poseList.SelectedItem as MinionVariant)?.File : null;
         minion = model;
-        poseList.ItemsSource = model.Variants;
-        poseList.SelectedItem = model.Variants.FirstOrDefault(p => p.File == selected) ?? model.Idle;
+        minionRuntime.SetArt(model.Variants.Select(v => new RuntimePose(v.File, v.State, v.Weight)));
+        selectingPose = true;
+        try
+        {
+            poseList.ItemsSource = model.Variants;
+            poseList.SelectedItem = model.Variants.FirstOrDefault(p => p.File == selected) ?? model.Idle;
+        }
+        finally { selectingPose = false; }
+        if (!preserveSelection || selected != (poseList.SelectedItem as MinionVariant)?.File)
+            pinPreview.IsChecked = false;
         poseList.Visibility = Visibility.Visible;
+        pinPreview.Visibility = Visibility.Visible;
         minionStatus.Text = model.Ignored == 0 ? $"Minion loaded · {model.Variants.Length} poses" :
             $"Minion loaded · {model.Variants.Length} poses · {model.Ignored} unmapped PNGs ignored";
-        RenderMinionPose();
+        RefreshReaction();
     }
 
     private void RenderMinionPose()
     {
-        if (minion is not { } model || poseList.SelectedItem is not MinionVariant p) return;
+        if (minion is not { } model) return;
+        var p = (pinPreview.IsChecked == true ? poseList.SelectedItem as MinionVariant :
+            model.Variants.FirstOrDefault(v => v.File == minionFrame.File)) ?? model.Idle;
+        if (ReferenceEquals(companion.Source, p.Image)) return;
         double fit = Math.Min(224d / p.Image.PixelWidth, 160d / p.Image.PixelHeight) * model.Scale;
         companion.Width = p.Image.PixelWidth * fit;
         companion.Height = p.Image.PixelHeight * fit;
@@ -225,6 +244,9 @@ internal sealed partial class Dashboard
         minionWatcher = null;
         minionSource = null;
         minion = null;
+        minionRuntime.SetArt(Array.Empty<RuntimePose>());
+        pinPreview.IsChecked = false;
+        pinPreview.Visibility = Visibility.Collapsed;
         poseList.ItemsSource = null;
         poseList.Visibility = Visibility.Collapsed;
         companion.Width = 224;
@@ -298,6 +320,8 @@ internal sealed partial class Dashboard
         finally
         {
             ClearPackage();
+            using var stock = Pose.StockPng();
+            companion.Source = Pose.Load(stock);
             Directory.Delete(root, recursive: true);
         }
 

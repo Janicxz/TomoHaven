@@ -46,6 +46,18 @@ internal static class WindowsNative
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool EnumDisplayDevices(string adapter, uint number, ref DisplayDevice device, uint flags);
 
+    internal static bool IsIdleFor(uint milliseconds)
+    {
+        var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() };
+        return GetLastInputInfo(ref input) && unchecked((uint)Environment.TickCount - input.Tick) >= milliseconds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInput { public uint Size, Tick; }
+
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetLastInputInfo(ref LastInput input);
+
     internal static bool Place(nint window, Rectangle area) =>
         SetWindowPos(window, 0, area.X, area.Y, area.Width, area.Height, 0x0004 | 0x0010); // no z-order / activation
 
