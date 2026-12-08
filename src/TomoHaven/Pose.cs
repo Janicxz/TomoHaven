@@ -8,7 +8,7 @@ namespace TomoHaven;
 internal static class Pose
 {
     private static readonly byte[] Signature = [137, 80, 78, 71, 13, 10, 26, 10];
-    internal static BitmapSource Load(Stream stream)
+    internal static (uint Width, uint Height) CheckHeader(Stream stream)
     {
         // Check the header before handing bytes to WIC. No archive or external fetch in M0.
         const int maxFile = 12 * 1024 * 1024;
@@ -23,9 +23,17 @@ internal static class Pose
         uint w = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header[16..20]);
         uint h = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header[20..24]);
         if (w is 0 or > 4096 || h is 0 or > 4096 || (ulong)w * h > 8_000_000)
-            throw new InvalidDataException("PNG dimensions exceed the M0 limit (4096 per side, 8 MP).");
+            throw new InvalidDataException("PNG dimensions exceed the limit (4096 per side, 8 MP).");
         stream.Position = 0;
+        return (w, h);
+    }
+
+    internal static BitmapSource Load(Stream stream)
+    {
+        var (w, h) = CheckHeader(stream);
         var image = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+        if (image.PixelWidth != w || image.PixelHeight != h)
+            throw new InvalidDataException("Decoded PNG dimensions do not match its header.");
         image.Freeze();
         return image;
     }

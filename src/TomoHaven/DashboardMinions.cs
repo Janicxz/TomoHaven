@@ -1,0 +1,314 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+
+namespace TomoHaven;
+
+internal sealed partial class Dashboard
+{
+    private readonly TextBlock minionStatus = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 250 };
+    private readonly ComboBox poseList = new() { MinWidth = 182, MaxWidth = 250, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly Grid poseStage = new() { Width = 224, Height = 160, ClipToBounds = true };
+    private readonly DispatcherTimer minionDebounce = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private FileSystemWatcher? minionWatcher;
+    private MinionPackage? minion;
+    private string? minionSource;
+    private bool minionFolder, minionClosed, minionBusy, minionPending, muteMinion;
+    private int minionRevision;
+
+    private string MuteFile => Path.Combine(layoutFiles.Folder, "minion-text-muted");
+
+    private void InitMinions(StackPanel pet, WrapPanel actions)
+    {
+        poseStage.Children.Add(companion);
+        pet.Children.Add(poseStage);
+        AddButton(actions, "_Open PNG", Import);
+        AddButton(actions, "Open _folder", OpenMinionFolder);
+        AddButton(actions, "Open _Minion", OpenMinionArchive);
+        AddButton(actions, "_Export Minion", ExportMinion);
+        AddButton(actions, "_Test reaction", Trigger);
+        pet.Children.Add(reactionText);
+        pet.Children.Add(actions);
+        poseList.DisplayMemberPath = "File";
+        poseList.Visibility = Visibility.Collapsed;
+        System.Windows.Automation.AutomationProperties.SetName(poseList, "Preview pose");
+        poseList.SelectionChanged += (_, _) => RenderMinionPose();
+        pet.Children.Add(poseList);
+        pet.Children.Add(minionStatus);
+        pet.AllowDrop = true;
+        pet.DragOver += (_, e) =>
+        {
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        pet.Drop += (_, e) =>
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: 1 } paths)
+            {
+                try
+                {
+                    string path = MinionPackage.LocalPath(paths[0]);
+                    if ((File.GetAttributes(path) & FileAttributes.Directory) != 0) SelectMinion(path, true);
+                    else if (Path.GetExtension(path).Equals(".minion", StringComparison.OrdinalIgnoreCase)) SelectMinion(path, false);
+                    else if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase)) ImportPng(path);
+                    else minionStatus.Text = "Drop one PNG, Minion folder or .minion archive.";
+                }
+                catch (Exception ex) when (MinionPackage.IsInputError(ex)) { minionStatus.Text = ex.Message; }
+            }
+            e.Handled = true;
+        };
+        if (!smoke) muteMinion = File.Exists(MuteFile);
+        var mute = new CheckBox { Content = "Hide companion text on this PC", IsChecked = muteMinion, Margin = new Thickness(0, 8, 0, 0) };
+        mute.Click += (_, _) =>
+        {
+            muteMinion = mute.IsChecked == true;
+            RefreshReaction();
+            if (smoke) return;
+            try
+            {
+                Directory.CreateDirectory(layoutFiles.Folder);
+                if (muteMinion)
+                {
+                    // This local marker is deliberately not stored in or exported with a package.
+                    using var marker = new FileStream(MuteFile, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
+                }
+                else File.Delete(MuteFile);
+            }
+            catch (Exception ex) when (MinionPackage.IsInputError(ex)) { minionStatus.Text = "Text preference couldn't be saved."; }
+        };
+        pet.Children.Add(mute);
+        minionDebounce.Tick += (_, _) => { minionDebounce.Stop(); _ = ReloadMinionAsync(); };
+        Closed += (_, _) =>
+        {
+            minionClosed = true;
+            minionDebounce.Stop();
+            minionWatcher?.Dispose();
+        };
+    }
+
+    private void OpenMinionFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Open Minion folder", Multiselect = false };
+        if (dialog.ShowDialog(this) == true) SelectMinion(dialog.FolderName, true);
+    }
+
+    private void OpenMinionArchive()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Minion package (*.minion)|*.minion", CheckFileExists = true };
+        if (dialog.ShowDialog(this) == true) SelectMinion(dialog.FileName, false);
+    }
+
+    private async void SelectMinion(string path, bool folder)
+    {
+        if (minionBusy) { minionStatus.Text = "Minion is still loading. Try again in a moment."; return; }
+        minionBusy = true;
+        int revision = ++minionRevision;
+        minionStatus.Text = "Reading Minion…";
+        // Start watching a new source only after a successful load. Old watcher stays available on failure.
+        (MinionPackage? next, string? error) result;
+        try { result = await Task.Run(() => TryMinion(path, folder)); }
+        finally { FinishMinionRead(); }
+        var (next, error) = result;
+        if (minionClosed || revision != minionRevision) return;
+        if (next is null)
+        {
+            minionStatus.Text = "Minion not loaded. " + error;
+            return;
+        }
+        minionSource = path;
+        minionFolder = folder;
+        ApplyMinion(next, preserveSelection: false);
+        WatchMinion(path, folder);
+    }
+
+    private static (MinionPackage? Package, string? Error) TryMinion(string path, bool folder)
+    {
+        try { return (MinionPackage.Load(path, folder), null); }
+        catch (Exception ex) when (MinionPackage.IsInputError(ex)) { return (null, ex.Message); }
+    }
+
+    private async Task ReloadMinionAsync()
+    {
+        if (minionClosed || minionSource is not { } path) return;
+        if (minionBusy) { minionPending = true; return; }
+        minionBusy = true;
+        int revision = minionRevision;
+        bool folder = minionFolder;
+        try
+        {
+            var (next, error) = await Task.Run(() => TryMinion(path, folder));
+            if (minionClosed || revision != minionRevision) return;
+            if (next is null) minionStatus.Text = "Keeping the last valid Minion. " + error;
+            else ApplyMinion(next, preserveSelection: true);
+        }
+        finally { FinishMinionRead(); }
+    }
+
+    private void FinishMinionRead()
+    {
+        minionBusy = false;
+        if (!minionPending || minionClosed) return;
+        minionPending = false;
+        minionDebounce.Start();
+    }
+
+    private void WatchMinion(string path, bool folder)
+    {
+        minionWatcher?.Dispose();
+        minionWatcher = null;
+        try
+        {
+            path = MinionPackage.LocalPath(path);
+            var watcher = new FileSystemWatcher(folder ? path : Path.GetDirectoryName(path)!, folder ? "*" : Path.GetFileName(path))
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName | NotifyFilters.DirectoryName
+            };
+            minionWatcher = watcher;
+            void Signal()
+            {
+                if (Dispatcher.HasShutdownStarted) return;
+                _ = Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (minionClosed || !ReferenceEquals(minionWatcher, watcher)) return;
+                    minionDebounce.Stop();
+                    minionDebounce.Start();
+                }));
+            }
+            watcher.Changed += (_, _) => Signal();
+            watcher.Created += (_, _) => Signal();
+            watcher.Deleted += (_, _) => Signal();
+            watcher.Renamed += (_, _) => Signal();
+            watcher.Error += (_, _) => Signal();
+            watcher.EnableRaisingEvents = true;
+            minionDebounce.Start(); // close the read-to-watch gap
+        }
+        catch (Exception ex) when (MinionPackage.IsInputError(ex))
+        { minionStatus.Text += " Auto-reload couldn't start."; }
+    }
+
+    private void ApplyMinion(MinionPackage model, bool preserveSelection)
+    {
+        string? selected = preserveSelection ? (poseList.SelectedItem as MinionVariant)?.File : null;
+        minion = model;
+        poseList.ItemsSource = model.Variants;
+        poseList.SelectedItem = model.Variants.FirstOrDefault(p => p.File == selected) ?? model.Idle;
+        poseList.Visibility = Visibility.Visible;
+        minionStatus.Text = model.Ignored == 0 ? $"Minion loaded · {model.Variants.Length} poses" :
+            $"Minion loaded · {model.Variants.Length} poses · {model.Ignored} unmapped PNGs ignored";
+        RenderMinionPose();
+    }
+
+    private void RenderMinionPose()
+    {
+        if (minion is not { } model || poseList.SelectedItem is not MinionVariant p) return;
+        double fit = Math.Min(224d / p.Image.PixelWidth, 160d / p.Image.PixelHeight) * model.Scale;
+        companion.Width = p.Image.PixelWidth * fit;
+        companion.Height = p.Image.PixelHeight * fit;
+        companion.HorizontalAlignment = HorizontalAlignment.Left;
+        companion.VerticalAlignment = VerticalAlignment.Top;
+        companion.Margin = new Thickness((224 - companion.Width) * model.AnchorX, (160 - companion.Height) * model.AnchorY, 0, 0);
+        companion.Source = p.Image;
+        RenderOptions.SetBitmapScalingMode(companion, BitmapScalingMode.HighQuality);
+    }
+
+    private void ClearPackage()
+    {
+        minionRevision++;
+        minionDebounce.Stop();
+        minionWatcher?.Dispose();
+        minionWatcher = null;
+        minionSource = null;
+        minion = null;
+        poseList.ItemsSource = null;
+        poseList.Visibility = Visibility.Collapsed;
+        companion.Width = 224;
+        companion.Height = 160;
+        companion.Margin = new Thickness(0);
+        minionStatus.Text = "";
+    }
+
+    private async void ExportMinion()
+    {
+        if (minion is not { } model)
+        {
+            minionStatus.Text = "Open a Minion folder or .minion archive first.";
+            return;
+        }
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Filter = "Minion package (*.minion)|*.minion", AddExtension = true,
+            DefaultExt = ".minion", FileName = "companion.minion", OverwritePrompt = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            await Task.Run(() => model.Export(dialog.FileName));
+            if (!minionClosed) minionStatus.Text = "Minion exported. Local settings were not included.";
+        }
+        catch (Exception ex) when (MinionPackage.IsInputError(ex))
+        { if (!minionClosed) minionStatus.Text = "Minion not exported. " + ex.Message; }
+    }
+
+    internal async Task SmokeMinionAsync()
+    {
+        if (!smoke) throw new InvalidOperationException();
+        var root = Path.Combine(Path.GetTempPath(), "TomoHaven-Minions-" + Guid.NewGuid().ToString("N"));
+        var folder = Path.Combine(root, "fixture");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var png = Pose.StockPng();
+            byte[] data = png.ToArray();
+            File.WriteAllBytes(Path.Combine(folder, "idle.png"), data);
+            var lone = MinionPackage.Load(folder, true);
+            Expect(lone.Variants.Length == 1 && lone.Idle.Image.IsFrozen, "single PNG Minion");
+            File.WriteAllBytes(Path.Combine(folder, "idle-2.png"), data);
+            File.WriteAllBytes(Path.Combine(folder, "unmapped.png"), data);
+            string manifest = Path.Combine(folder, "minion.json");
+            const string valid = """{"version":1,"scale":0.5,"anchorX":0,"anchorY":0.5,"poses":[{"file":"idle-2.png","state":"idle","weight":3}]}""";
+            File.WriteAllText(manifest, valid);
+            var custom = MinionPackage.Load(folder, true);
+            Expect(custom.Variants.Length == 2 && custom.Variants.Any(v => v.Weight == 3) && custom.Ignored == 1, "conventions, weight and ignored PNG");
+            string zip = Path.Combine(root, "sample.minion");
+            custom.Export(zip);
+            var restored = MinionPackage.Load(zip, false);
+            Expect(restored.Scale == custom.Scale && restored.AnchorX == 0 && restored.AnchorY == 0.5 &&
+                restored.Variants.Select(p => p.Weight).SequenceEqual(custom.Variants.Select(p => p.Weight)) && restored.Ignored == 0,
+                "validated archive round trip");
+            File.WriteAllText(manifest, """{"version":1,"poses":[{"file":"missing.png","state":"idle"}]}""");
+            try { MinionPackage.Load(folder, true); throw new InvalidOperationException("missing pose file accepted"); }
+            catch (InvalidDataException) { }
+            File.WriteAllText(manifest, valid);
+            SelectMinion(folder, true);
+            await Until(() => minionWatcher is not null && minion?.Variants.Length == 2, "dashboard import and watcher");
+            Expect(companion.Width <= 112 && companion.Margin.Left == 0 &&
+                ReferenceEquals(poseList.SelectedItem, minion!.Idle), "preview scale, anchor and idle");
+            File.WriteAllText(manifest, """{"version":1,"version":1}""");
+            await Until(() => minionStatus.Text.StartsWith("Keeping the last valid", StringComparison.Ordinal), "invalid hot reload notice");
+            Expect(minion!.Scale == 0.5 && companion.Source is not null, "last valid preview");
+            File.WriteAllText(manifest, """{"version":1,"scale":0.75}""");
+            await Until(() => minion?.Scale == .75, "valid edit hot reloads");
+        }
+        finally
+        {
+            ClearPackage();
+            Directory.Delete(root, recursive: true);
+        }
+
+        static void Expect(bool condition, string name)
+        {
+            if (!condition) throw new InvalidOperationException(name);
+        }
+        static async Task Until(Func<bool> done, string name)
+        {
+            for (int i = 0; i < 80 && !done(); i++) await Task.Delay(100);
+            Expect(done(), name);
+        }
+    }
+}

@@ -141,7 +141,7 @@ internal static class Program
             app.MainWindow = dashboard;
             Exception? failure = null;
             dashboard.Loaded += (_, _) => dashboard.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
-                new Action(() =>
+                new Action(async () =>
                 {
                     try
                     {
@@ -151,6 +151,7 @@ internal static class Program
                         Check(dashboard.ProfilesRendered, "profile picker and quick actions rendered");
                         Check(dashboard.LayoutRendered, "preset layout rendered");
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
+                        await dashboard.SmokeMinionAsync();
                         dashboard.Trigger();
                         Check(dashboard.ReactionRendered, "synthetic event rendered");
                         dashboard.Toggle();
@@ -165,7 +166,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile validation, and native/synthetic telemetry." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion package round-trip and hot reload, companion reaction, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile validation, and native/synthetic telemetry." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

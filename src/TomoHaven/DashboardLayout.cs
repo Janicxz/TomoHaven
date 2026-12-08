@@ -59,12 +59,7 @@ internal sealed partial class Dashboard
         InitProfiles(panel);
 
         var pet = new StackPanel();
-        pet.Children.Add(companion);
-        pet.Children.Add(reactionText);
-        var petActions = new WrapPanel();
-        AddButton(petActions, "_Open PNG", Import);
-        AddButton(petActions, "_Test reaction", Trigger);
-        pet.Children.Add(petActions);
+        InitMinions(pet, new WrapPanel());
         companionWidget = pet;
         clockWidget = new Expander { Header = "Clock, calendar and timer", Content = localTime, IsExpanded = true };
 
