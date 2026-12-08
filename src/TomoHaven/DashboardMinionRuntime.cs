@@ -92,7 +92,7 @@ internal sealed partial class Dashboard
         }
     }
 
-    private MinionContext CurrentMinionContext() => new(layout.Profile, MicMuted: false,
+    private MinionContext CurrentMinionContext() => new(layout.Profile, MicMuted: microphoneMuted is true,
         Idle: !smoke && WindowsNative.IsIdleFor(300_000), Paused: pausedMinion,
         QuietProfile: profileData.Get(layout.Profile).Quiet, QuietHours: minionOptions.QuietHours,
         Private: minionOptions.Private, Text: !muteMinion, Visual: minionOptions.Visual,
