@@ -27,7 +27,8 @@ internal sealed class TelemetryWidget : StackPanel
     private TelemetrySampler? sampler;
     private bool busy;
     private int generation;
-    private DateTimeOffset nextRead;
+    private readonly Stopwatch sampleClock = Stopwatch.StartNew();
+    private TimeSpan? nextRead;
     private RankedProcess[] latestRank = [];
     private bool ended;
 
@@ -68,15 +69,16 @@ internal sealed class TelemetryWidget : StackPanel
         Children.Add(taskManager);
         Children.Add(status);
         rankCount.SelectionChanged += (_, _) => RenderRanks();
-        IsVisibleChanged += (_, _) => { if (!IsVisible) Suspend(); };
         Render(new SystemSample(null, null, [], []), captureHistory: false);
     }
 
-    internal async Task RefreshAsync()
+    internal async Task RefreshAsync(bool companionNeedsSamples, Action<SystemSample> forward)
     {
-        var now = DateTimeOffset.UtcNow;
-        if (!IsVisible || busy || ended || now < nextRead) return;
-        nextRead = now.AddSeconds(2);
+        if (!IsVisible && !companionNeedsSamples) { if (nextRead.HasValue) Suspend(); return; }
+        var now = sampleClock.Elapsed;
+        if (busy || ended || (nextRead is { } next && now < next)) return;
+        bool includeProcesses = IsVisible;
+        nextRead = now.Add(TimeSpan.FromSeconds(2));
         busy = true;
         int revision = generation;
         var active = sampler;
@@ -85,14 +87,14 @@ internal sealed class TelemetryWidget : StackPanel
             var reading = await Task.Run(() =>
             {
                 active ??= new TelemetrySampler();
-                return active.Sample();
+                return active.Sample(includeProcesses);
             });
-            if (generation == revision && !ended) Render(reading);
+            if (generation == revision && !ended) Deliver(reading);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or NotSupportedException)
         {
             if (generation == revision && !ended)
-                Render(new SystemSample(null, null, [], []));
+                Deliver(new SystemSample(null, null, [], []));
         }
         finally
         {
@@ -100,9 +102,16 @@ internal sealed class TelemetryWidget : StackPanel
             if (generation == revision && !ended) sampler = active;
             else { active?.Dispose(); sampler = null; }
         }
+
+        void Deliver(SystemSample sample)
+        {
+            if (IsVisible) Render(sample);
+            // The companion doesn't need a process list; forward only aggregate counters.
+            forward(sample with { Processes = [] });
+        }
     }
 
-    private void Suspend()
+    internal void Suspend()
     {
         generation++;
         nextRead = default;
