@@ -49,6 +49,7 @@ internal static class Program
             try { Pose.Load(new MemoryStream(bad)); throw new InvalidOperationException("oversized PNG accepted"); }
             catch (InvalidDataException) { }
             MinionRuntimeTests.Run();
+            ResourceRulesTests.Run();
             Check(WindowsNative.CpuPercent((100, 200), (125, 300)) == 75
                 && WindowsNative.CpuPercent((100, 200), (90, 300)) is null, "CPU math");
             Check(WindowsNative.Cpu() is not null && WindowsNative.Memory() is <= 100, "native CPU/RAM");
@@ -147,6 +148,14 @@ internal static class Program
                         Check(dashboard.ProfilesRendered, "profile picker and quick actions rendered");
                         Check(dashboard.LayoutRendered, "preset layout rendered");
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
+                        var hiddenWidget = new TelemetryWidget();
+                        SystemSample? hiddenSample = null;
+                        await hiddenWidget.RefreshAsync(false, reading => hiddenSample = reading);
+                        Check(hiddenSample is null, "hidden sampler sleeps without consumers");
+                        await hiddenWidget.RefreshAsync(true, reading => hiddenSample = reading);
+                        hiddenWidget.Close();
+                        Check(hiddenSample is { Ram: <= 100, Processes.Length: 0 },
+                            "companion keeps hidden sampler alive without process scans");
                         await dashboard.SmokeMinionAsync();
                         dashboard.Trigger();
                         Check(dashboard.ReactionRendered, "synthetic event rendered");
@@ -162,7 +171,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile validation, and native/synthetic telemetry." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile validation, native/synthetic telemetry, and sustained resource reactions." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

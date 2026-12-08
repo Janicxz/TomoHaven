@@ -61,6 +61,8 @@ internal sealed partial class Dashboard : Window
             else
             {
                 timer.Stop();
+                metrics.Suspend();
+                resourceRules.Suspend();
                 applied = null;
                 RefreshReaction();
             }
@@ -138,7 +140,9 @@ internal sealed partial class Dashboard : Window
     private void Refresh()
     {
         PlaceOnDisplay();
-        if (!smoke) _ = metrics.RefreshAsync();
+        if (!smoke && WindowState != WindowState.Minimized)
+            _ = metrics.RefreshAsync(NeedsResourceSamples(), ConsumeResourceSample);
+        else if (!smoke) { metrics.Suspend(); resourceRules.Suspend(); }
         RefreshReaction();
     }
 

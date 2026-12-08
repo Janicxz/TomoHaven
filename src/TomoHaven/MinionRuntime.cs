@@ -4,20 +4,21 @@ using System.Linq;
 
 namespace TomoHaven;
 
-internal enum MinionCue { Test, Click, Hover }
+internal enum MinionCue { Test, Click, Hover, CpuLoad, RamLoad, GpuLoad, VramLoad }
 internal readonly record struct MinionContext(string Profile, bool MicMuted, bool Idle, bool Paused, bool QuietProfile,
-    bool QuietHours, bool Private, bool Text, bool Visual, bool ReducedMotion, bool Visible = true, bool Chatter = false);
+    bool QuietHours, bool Private, bool Text, bool Visual, bool ReducedMotion, bool Visible = true, bool Chatter = false, bool SuppressGpuLoad = false);
 internal readonly record struct RuntimePose(string File, string State, int Weight);
 internal readonly record struct MinionFrame(string State, string? File, string? Text, bool Emphasis);
 
 internal sealed class MinionRuntime(Random random)
 {
     private readonly record struct Cue(string State, string Line, int Priority, int Hold, int Cooldown);
-    private readonly record struct Pending(MinionCue Kind, TimeSpan Until, bool Text);
+    private readonly record struct Pending(MinionCue Kind, Cue Config, TimeSpan Until, bool Text);
     private readonly Dictionary<MinionCue, TimeSpan> allowed = new();
     private readonly List<Pending> pending = new(3);
     private RuntimePose[] art = [];
     private MinionCue? active;
+    private Cue activeConfig;
     private TimeSpan end, lastTick, nextLine, routineEnd, bubbleUntil;
     private string? bubble, file, routine, route, state;
     private bool initialized, redraw;
@@ -44,32 +45,47 @@ internal sealed class MinionRuntime(Random random)
         (!c.QuietHours || !InHours(local, new TimeOnly(22, 0), new TimeOnly(7, 0)));
 
     internal bool Offer(MinionCue kind, TimeSpan now, TimeOnly local, MinionContext c)
+        => Offer(kind, Describe(kind), now, local, c);
+
+    internal bool OfferResource(ResourceAlert resource, TimeSpan now, TimeOnly local, MinionContext c)
     {
-        var cue = Describe(kind);
+        var key = resource.Kind switch
+        {
+            ResourceKind.Cpu => MinionCue.CpuLoad, ResourceKind.Ram => MinionCue.RamLoad,
+            ResourceKind.Gpu => MinionCue.GpuLoad, _ => MinionCue.VramLoad
+        };
+        if (c.SuppressGpuLoad && IsGpu(key)) return false;
+        return Offer(key, new(resource.Rule.Pose, resource.Rule.Text, 4, 3, 5), now, local, c);
+    }
+
+    private static bool IsGpu(MinionCue kind) => kind is MinionCue.GpuLoad or MinionCue.VramLoad;
+
+    private bool Offer(MinionCue kind, Cue cue, TimeSpan now, TimeOnly local, MinionContext c)
+    {
         if (!c.Visible || c.Paused || (!c.Visual && !CanSpeak(c, local)) ||
             (allowed.TryGetValue(kind, out var after) && now < after)) return false;
         allowed[kind] = now.Add(TimeSpan.FromSeconds(cue.Cooldown));
         Expire(now);
-        if (active is null || cue.Priority > Describe(active.Value).Priority)
+        if (active is null || cue.Priority > activeConfig.Priority)
         {
-            Start(kind, now, local, c); // higher priority replaces, doesn't replay interrupted reaction
+            Start(kind, cue, now, local, c); // higher priority replaces, doesn't replay interrupted reaction
         }
         else
         {
             if (pending.Count == 3 || pending.Any(p => p.Kind == kind) || active == kind) return false;
-            pending.Add(new(kind, now.Add(TimeSpan.FromSeconds(4)), CanSpeak(c, local)));
+            pending.Add(new(kind, cue, now.Add(TimeSpan.FromSeconds(4)), CanSpeak(c, local)));
         }
         return true;
     }
 
-    private void Start(MinionCue kind, TimeSpan now, TimeOnly local, MinionContext c, bool allowText = true)
+    private void Start(MinionCue kind, Cue cue, TimeSpan now, TimeOnly local, MinionContext c, bool allowText = true)
     {
-        var cue = Describe(kind);
         active = kind;
+        activeConfig = cue;
         end = now.Add(TimeSpan.FromSeconds(cue.Hold));
         redraw = true;
         bubble = null;
-        if (allowText && now >= nextLine && CanSpeak(c, local))
+        if (allowText && cue.Line.Length != 0 && now >= nextLine && CanSpeak(c, local))
         {
             bubble = cue.Line;
             bubbleUntil = end;
@@ -101,6 +117,16 @@ internal sealed class MinionRuntime(Random random)
         initialized = true;
         lastTick = now;
         Expire(now);
+        if (c.SuppressGpuLoad)
+        {
+            pending.RemoveAll(p => IsGpu(p.Kind));
+            if (active is { } kind && IsGpu(kind))
+            {
+                active = null;
+                bubble = null;
+                redraw = true;
+            }
+        }
         if (now >= bubbleUntil) bubble = null;
         if (!CanSpeak(c, local))
         {
@@ -109,13 +135,13 @@ internal sealed class MinionRuntime(Random random)
         }
         if (active is null && c.Visible && !c.Paused && pending.Count != 0)
         {
-            var next = pending.OrderByDescending(p => Describe(p.Kind).Priority).First();
+            var next = pending.OrderByDescending(p => p.Config.Priority).First();
             pending.Remove(next);
-            Start(next.Kind, now, local, c, next.Text);
+            Start(next.Kind, next.Config, now, local, c, next.Text);
         }
 
         string desired = c.Paused || !c.Visual ? "idle" :
-            active is { } cue ? Describe(cue).State :
+            active is not null ? activeConfig.State :
             c.MicMuted ? "mic-muted" : Baseline(now, local, c);
         if (redraw || state != desired)
         {

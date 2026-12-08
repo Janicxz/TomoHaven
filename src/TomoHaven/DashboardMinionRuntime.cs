@@ -42,6 +42,7 @@ internal sealed partial class Dashboard
         AddPref("Privacy mode (no companion text)", minionOptions.Private, v => minionOptions with { Private = v });
         AddPref("Occasional idle chatter", minionOptions.Chatter, v => minionOptions with { Chatter = v });
         AddPref("Reduce visual effects", minionOptions.ReducedMotion, v => minionOptions with { ReducedMotion = v });
+        InitResourceControls(controls);
         panel.Children.Add(new Expander { Header = "Companion behavior", Content = controls, Margin = new Thickness(0, 8, 0, 0) });
         runtimeReady = true;
 
@@ -96,7 +97,8 @@ internal sealed partial class Dashboard
         QuietProfile: profileData.Get(layout.Profile).Quiet, QuietHours: minionOptions.QuietHours,
         Private: minionOptions.Private, Text: !muteMinion, Visual: minionOptions.Visual,
         ReducedMotion: minionOptions.ReducedMotion || !SystemParameters.ClientAreaAnimation,
-        Visible: IsVisible && WindowState != WindowState.Minimized && poseStage.IsVisible, Chatter: minionOptions.Chatter);
+        Visible: IsVisible && WindowState != WindowState.Minimized && poseStage.IsVisible, Chatter: minionOptions.Chatter,
+        SuppressGpuLoad: !resourcePreferences.Allowed(ResourceKind.Gpu, layout.Profile));
 
     private TimeOnly MinionLocalTime() => smoke ? new TimeOnly(12, 0) : TimeOnly.FromDateTime(DateTime.Now);
 
