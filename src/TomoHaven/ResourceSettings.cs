@@ -13,6 +13,9 @@ namespace TomoHaven;
 
 internal sealed partial class Dashboard
 {
+    private SystemSample? lastCompanionSample;
+    private TimeSpan? lastCompanionSampleAt;
+    private void ClearCompanionSample() => lastCompanionSampleAt = null;
     private readonly ResourceRules resourceRules = new();
     private LoadPreferences resourcePreferences = LoadPreferences.Defaults();
     private readonly TextBlock resourceStatus = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 250 };
@@ -36,8 +39,10 @@ internal sealed partial class Dashboard
 
     private void ConsumeResourceSample(SystemSample reading)
     {
-        if (!NeedsResourceSamples()) return;
         var now = minionClock.Elapsed;
+        lastCompanionSample = reading;
+        lastCompanionSampleAt = now;
+        if (!NeedsResourceSamples()) return;
         var local = MinionLocalTime();
         var context = CurrentMinionContext();
         minionRuntime.Tick(now, local, context);

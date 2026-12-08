@@ -30,7 +30,7 @@ internal sealed partial class Dashboard
         if (!smoke) minionOptions = ReadOptions();
         else minionOptions = minionOptions with { QuietHours = false };
         poseStage.Background = Brushes.Transparent;
-        poseStage.MouseLeftButtonUp += (_, _) => { if (minionOptions.Click) OfferMinionCue(MinionCue.Click); };
+        poseStage.MouseLeftButtonUp += (_, _) => ShowCompanionSystemReport();
         poseStage.MouseEnter += (_, _) => { if (minionOptions.Hover) OfferMinionCue(MinionCue.Hover); };
         pinPreview.Click += (_, _) => RefreshReaction();
         var controls = new StackPanel();
@@ -116,6 +116,41 @@ internal sealed partial class Dashboard
         PaintMinionFrame(minionRuntime.Tick(elapsed, local, context));
     }
 
+    private void ShowCompanionSystemReport()
+    {
+        if (!runtimeReady || !minionOptions.Click) return;
+        var now = minionClock.Elapsed;
+        var local = MinionLocalTime();
+        var context = CurrentMinionContext();
+        minionRuntime.Tick(now, local, context);
+        var reading = lastCompanionSampleAt is { } taken &&
+            now - taken <= CompanionSystemReport.MaxSampleAge ? lastCompanionSample : null;
+        minionRuntime.OfferClickReport(CompanionSystemReport.Create(reading, resourcePreferences, layout.Profile,
+            minion?.Behavior.Click.Text ?? "Codec check. Still not paying rent."), now, local, context);
+        PaintMinionFrame(minionRuntime.Tick(now, local, context));
+    }
+
+    internal void VerifyCompanionClick()
+    {
+        if (!smoke) return;
+        CompanionSystemReport.Verify();
+        ConsumeResourceSample(new SystemSample(12, 96, [new("test-gpu", 47, 1052)], []));
+        var input = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0,
+            System.Windows.Input.MouseButton.Left)
+        { RoutedEvent = UIElement.MouseLeftButtonUpEvent };
+        poseStage.RaiseEvent(input);
+        if (!reactionBubble.IsVisible || !reactionText.Text.Contains("RAM high (96%)") ||
+            !reactionText.Text.Contains("GPU 47%"))
+            throw new InvalidOperationException("Clicking the companion did not speak the latest resource sample.");
+        minionOptions = minionOptions with { Private = true };
+        try
+        {
+            poseStage.RaiseEvent(input);
+            if (reactionBubble.IsVisible) throw new InvalidOperationException("Private mode leaked a click report.");
+        }
+        finally { minionOptions = minionOptions with { Private = false }; }
+    }
+
     private void OfferCompanionEvent(CompanionEvent kind, string message)
     {
         if (!runtimeReady || !minionOptions.ScheduleComments) return;
@@ -156,22 +191,49 @@ internal sealed partial class Dashboard
     {
         if (!smoke || Content is not ScrollViewer scroll) return;
         PaintMinionFrame(minionFrame with { Text = null });
-        UpdateLayout();
-        var originalPosition = poseStage.TranslatePoint(new Point(0, 0), this);
-        double originalExtent = scroll.ExtentHeight;
-        double originalHeight = ActualHeight;
-        var originalScrollbar = scroll.ComputedVerticalScrollBarVisibility;
+        var baseline = Snapshot();
 
         Trigger();
-        if (!reactionBubble.IsVisible || reactionText.Text != "Companion reaction: hello!")
-            throw new InvalidOperationException("The reaction did not appear over the companion.");
+        AssertOverlay("test reaction");
         VerifyTimerBubble();
-        UpdateLayout();
-        var speechPosition = reactionBubble.TranslatePoint(new Point(0, 0), this);
-        var stagePosition = poseStage.TranslatePoint(new Point(0, 0), this);
-        if (Math.Abs(scroll.ExtentHeight - originalExtent) > 0.1 || Math.Abs(ActualHeight - originalHeight) > 0.1 ||
-            (stagePosition - originalPosition).Length > 0.1 || scroll.ComputedVerticalScrollBarVisibility != originalScrollbar ||
-            speechPosition.Y >= stagePosition.Y + poseStage.ActualHeight)
-            throw new InvalidOperationException("Displaying a speech bubble changed the sidebar layout or missed the sprite.");
+        AssertOverlay("timer completion");
+
+        foreach (var text in new string?[] {
+            "RAM is high at 97%. CPU 13%, GPU 4%, VRAM 2.3 GiB. Anyone got a spare stick?",
+            new string('W', 120), null, "Still here.", null })
+        {
+            PaintMinionFrame(minionFrame with { Text = text });
+            if (text is null)
+            {
+                if (Snapshot() != baseline || reactionBubble.IsVisible)
+                    throw new InvalidOperationException("Dismissing speech moved the sidebar.");
+            }
+            else AssertOverlay("repeated speech");
+        }
+
+        // Include both sibling widgets, window and viewport sizes, both
+        // scrollbar states and offsets, not just the sprite's Y position.
+        (Size Window, Size Viewport, Size Extent, Vector Offset, Visibility Vertical, Visibility Horizontal,
+            Rect Sprite, Rect Calendar, Rect Metrics) Snapshot()
+        {
+            UpdateLayout();
+            return (RenderSize, new Size(scroll.ViewportWidth, scroll.ViewportHeight),
+                new Size(scroll.ExtentWidth, scroll.ExtentHeight), new Vector(scroll.HorizontalOffset, scroll.VerticalOffset),
+                scroll.ComputedVerticalScrollBarVisibility, scroll.ComputedHorizontalScrollBarVisibility,
+                Bounds(poseStage), Bounds(localTime), Bounds(metrics));
+        }
+
+        Rect Bounds(FrameworkElement element) =>
+            element.TransformToAncestor(this).TransformBounds(new Rect(element.RenderSize));
+
+        void AssertOverlay(string cue)
+        {
+            if (Snapshot() != baseline)
+                throw new InvalidOperationException($"Showing {cue} moved or resized the sidebar.");
+            if (!reactionBubble.IsVisible || reactionText.Text.Length == 0 ||
+                !Bounds(reactionBubble).IntersectsWith(baseline.Sprite) ||
+                reactionBubble.Parent is not Border { IsHitTestVisible: false, ClipToBounds: true })
+                throw new InvalidOperationException($"The {cue} bubble is not a visible, click-through overlay.");
+        }
     }
 }

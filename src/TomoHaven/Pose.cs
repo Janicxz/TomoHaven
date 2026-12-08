@@ -40,21 +40,68 @@ internal static class Pose
 
     internal static MemoryStream StockPng()
     {
+        // Original pixel art: stealth cat with an olive bandanna and a plain eyepatch.
         string[] pixels = [
-            "..##......##..", ".####....####.", ".############.", "##############",
-            "###.######.###", "###.######.###", "##############", "######..######",
-            ".############.", "..####..####.."
+            "....KKK...................KK........",
+            "...KKFKK.................KKKK.......",
+            "...KFFFKK...............KKEFK.......",
+            "...KFEFFKK.............KKFEEKK......",
+            "...KFEEFFKK...........KKFEEEFK......",
+            "...KFEEEFFKK....KKKKKKKFFEEESK......",
+            "....KFEEEFFFKKKKFFFFFFFFEEEESK......",
+            "....KFEEEFFFFFFFFFFFFFFFFFEESK......",
+            "....KFEFFFFKKKKKKKKKKKKKKKFSSK......",
+            "....KFFKKKKKGHHHHHHHHHHHHHGKKK......",
+            "...KKKKGHHHHHHHHHGGGGGGGGGGGGKKKKK..",
+            "...KGHHHHHHHGGGGGGGGGGGGGGGGGGHHHGK.",
+            "...KGGGGGGGGKKGKKKKKKKKKKKKKKGGKKKKK",
+            "...KGGGGKKKKKKKKLLLLLLLLLLKKKGKK....",
+            "...KKKKKLLLKKKKKKKKKLLLLLLFSKKGKK...",
+            "...KLLLLLKPPPPKKKLLLLKKKKKFSSKKGGGK.",
+            "...KLLLLKPQQQPPKLLLLKAAAKKKSSSKKGGGK",
+            "...KLLLLKPPPPPPKLLLLKAWWKAKSSSSKKKGK",
+            "...KKLLLKPPPPPPLLLLLKAAAKAKSMMSK.KK.",
+            "....KMLLKPPPPPKLLLLLKAAAKKSMMSK.KKK.",
+            "....KFLLLKKKKKLNNNNLLKKKKSMMSSKKKSK.",
+            ".....KFMMMMMMLLLNNLLLLLMMMMSSK.KKSK.",
+            "......KFMMMMMMLLKKLLLMMMMMSSK..KKSK.",
+            ".......KKKFMMMKKMKKKMMMMSSSK...KKSK.",
+            "........SKKKFFFSSSSSSSSSKKK....KKSK.",
+            ".......KSFFFKKKKKKKKKKKFSKSKK.KKKSK.",
+            "......KSSFFFLLLFFFLLLFFSSSSSKKKKSK..",
+            "......KSSSSFLLLFFFLLLLFSSSSSSSSSSK..",
+            "......KSSSSFLLFSFFLLLSSSSSSSSSSSK...",
+            ".......KKKKFFFSSSFFFSSKKKKKKKKKK....",
+            "...........KKSSSSSSSSKK.............",
+            "............KKKKKKKKKK.............."
         ];
-        byte[] bytes = new byte[14 * 10 * 4];
-        for (int y = 0; y < 10; y++)
-        for (int x = 0; x < 14; x++)
+        int width = pixels[0].Length, height = pixels.Length, stride = width * 4;
+        byte[] bytes = new byte[height * stride];
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
         {
-            if (pixels[y][x] != '#') continue;
-            int i = (y * 14 + x) * 4;
-            bytes[i] = 160; bytes[i+1] = 216; bytes[i+2] = 89; bytes[i+3] = 255;
+            uint color = pixels[y][x] switch
+            {
+                'K' => 0xFF181920,
+                'S' => 0xFF494A59,
+                'F' => 0xFF6A6C7C,
+                'L' => 0xFF8D909D,
+                'E' => 0xFFA66F76,
+                'G' => 0xFF5C7148,
+                'H' => 0xFF9DAD68,
+                'P' => 0xFF24272D,
+                'Q' => 0xFF4C515B,
+                'A' => 0xFFF4B540,
+                'W' => 0xFFFFF4C6,
+                'M' => 0xFFB4B4B9,
+                'N' => 0xFF9B5867,
+                _ => 0u
+            };
+            // The ARGB integer gives BGRA bytes when written little-endian.
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(y * stride + x * 4, 4), color);
         }
         var png = new PngBitmapEncoder();
-        png.Frames.Add(BitmapFrame.Create(BitmapSource.Create(14, 10, 96, 96, PixelFormats.Bgra32, null, bytes, 56)));
+        png.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, bytes, stride)));
         var stream = new MemoryStream();
         png.Save(stream);
         stream.Position = 0;

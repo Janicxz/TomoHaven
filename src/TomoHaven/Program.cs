@@ -47,7 +47,7 @@ internal static class Program
             LocalTimeWidgets.TestNamedTimerAndAgenda();
             using var png = Pose.StockPng();
             var pose = Pose.Load(png);
-            Check(pose.IsFrozen && pose.PixelWidth == 14 && pose.PixelHeight == 10, "stock PNG decode");
+            Check(pose.IsFrozen && pose.PixelWidth == 36 && pose.PixelHeight == 32, "stock PNG decode");
             var bad = png.ToArray();
             bad[16] = 127;
             try { Pose.Load(new MemoryStream(bad)); throw new InvalidOperationException("oversized PNG accepted"); }
@@ -195,6 +195,7 @@ internal static class Program
                         }
                         finally { File.Delete(studioFile); }
                         dashboard.VerifySpeechOverlay();
+                        dashboard.VerifyCompanionClick();
                         dashboard.Toggle();
                         Check(!dashboard.IsVisible, "dashboard hidden");
                         dashboard.Toggle();
@@ -207,7 +208,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Companion Studio and character prompts, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, media endpoint changes, and build identity." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Companion Studio and character prompts, package round-trip and hot reload, seeded routines, live click reports and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, media endpoint changes, and build identity." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

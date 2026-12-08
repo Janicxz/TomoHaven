@@ -10,6 +10,8 @@ TomoHaven opens as a compact right-hand sidebar. Pick a theme, display, profile 
 
 Create or customize a character in **Companion Studio**, then save or share it as a `.tomo` package. See the [companion package and wizard guide](docs/minion-packages.md). Legacy `.minion` packs still import.
 
+Click the companion for a fresh read of available CPU, RAM, GPU and dedicated VRAM. It calls out active high-use thresholds without waiting for a background alert, and respects your companion text and quiet settings.
+
 ## Build locally
 
 With the .NET 10 SDK on Windows:
