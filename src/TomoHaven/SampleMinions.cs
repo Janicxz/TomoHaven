@@ -15,9 +15,9 @@ internal static class SampleMinions
             var cat = MinionPackage.FromStudio([MinionPackage.StockStudioPose()], 1, .5, 1, MinionBehavior.Default);
             var toaster = MinionPackage.FromStudio([Toaster(false), Toaster(true)], .85, .5, 1,
                 new("idle", new("happy", "My crumb tray is classified."), new("idle", ""),
-                    new("happy", "Thermal systems nominal. Usually.")));
-            Save("Stock-Cat.minion", cat);
-            Save("Sentient-Toaster.minion", toaster);
+                    new("happy", "Thermal systems nominal. Usually."), "Dry-witted toaster with suspiciously classified crumbs."));
+            Save("Stock-Cat.tomo", cat);
+            Save("Sentient-Toaster.tomo", toaster);
             return 0;
 
             void Save(string name, MinionPackage package)

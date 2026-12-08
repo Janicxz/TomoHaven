@@ -25,7 +25,7 @@ repo=$GITHUB_REPOSITORY
 cd -- "${1:?A verified artifact directory is required}"
 source_archive="TomoHaven-source-$GITHUB_SHA.zip"
 portable="TomoHaven-win-x64-$GITHUB_SHA.zip"
-payload=("$portable" "$source_archive" TomoHaven-Windows-Setup.exe Stock-Cat.minion Sentient-Toaster.minion BUILD.txt)
+payload=("$portable" "$source_archive" TomoHaven-Windows-Setup.exe Stock-Cat.tomo Sentient-Toaster.tomo BUILD.txt)
 manifest=SHA256SUMS.txt
 
 # Compare the entire manifest with an exact inventory before allowing sha256sum to read paths from it.

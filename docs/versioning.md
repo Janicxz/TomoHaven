@@ -10,7 +10,7 @@ Change it for an intentional, manually published version, not for individual mer
 | --- | --- | --- |
 | Bug fixes, documentation, performance, or small compatible corrections | Patch | `1.2.3` → `1.2.4` |
 | New backward-compatible features or significant compatible improvements | Minor; reset patch | `1.2.3` → `1.3.0` |
-| Incompatible changes to documented settings, Minion packages, integration contracts, or supported platforms | Major; reset minor and patch | `1.2.3` → `2.0.0` |
+| Incompatible changes to documented settings, companion packages, integration contracts, or supported platforms | Major; reset minor and patch | `1.2.3` → `2.0.0` |
 
 Before 1.0, use a minor bump for meaningful features or breaking preview changes and call out migrations in the notes. Reserve `1.0.0` for the first deliberately supported stable release, after the [real-PC and distribution checklist](windows-packaging.md). Use three version components even if you call it “v1.0” in conversation.
 

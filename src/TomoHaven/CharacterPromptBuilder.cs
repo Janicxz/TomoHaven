@@ -36,13 +36,14 @@ internal static class CharacterPromptBuilder
             "Show the personality through expression or posture where appropriate. " +
             "For follow-up poses, preserve the character's proportions, colors, markings, and outfit where applicable." +
             Lines(art);
-        string behavior = "Design the behavior for the same desktop companion in TomoHaven." + Lines(brief) +
-            "\nSuggest a routine: auto (regular daily rhythm), idle (stays idle), or night-owl (later sleep window). " +
-            "Give exactly one configurable reaction each for click, hover, and the test button. " +
-            "For each, suggest a pose state that fits the character (such as idle, happy, curious, sleep, or warning), " +
-            "plus one optional single-line reply up to 120 characters. Empty text means silent. " +
-            "Keep replies consistent with the personality and suitable for quick desktop interactions. " +
-            "Return a short list I can paste into Studio, not code. Don't include real names or private data.";
+        string behavior = "Design a desktop companion's personality and behavior for TomoHaven." + Lines(brief) +
+            "\nReturn exactly one valid JSON object. No Markdown, commentary, paths, URLs, scripts, private data, or extra fields. " +
+            "Use the exact keys and shapes in this example. version must be 1. personality is a nonempty one-line description up to 400 characters. " +
+            "routine must be auto, idle, or night-owl. Include one reaction each for click, hover, and the test button. " +
+            "Each pose is a lowercase state ID starting with a letter, using at most 32 letters, digits, or hyphens. " +
+            "Standard states include idle, happy, curious, sleep, warning, read, gaming, music, mic-muted, and peek. " +
+            "Each reaction text is one line, up to 120 characters, or an empty string for silent. If artwork has no matching state, TomoHaven uses idle.png. " +
+            "Write lines in character; do not add unsupported reactions.\n\n" + CompanionPersonaJson.Example;
         return new(artPrompt, behavior);
     }
 

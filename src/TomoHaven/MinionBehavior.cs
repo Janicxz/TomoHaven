@@ -4,7 +4,7 @@ using System.Linq;
 namespace TomoHaven;
 
 internal sealed record MinionReply(string Pose, string Text);
-internal sealed record MinionBehavior(string Routine, MinionReply Click, MinionReply Hover, MinionReply Test)
+internal sealed record MinionBehavior(string Routine, MinionReply Click, MinionReply Hover, MinionReply Test, string Personality = "")
 {
     internal static readonly string[] Routines = ["auto", "idle", "night-owl"];
     internal static MinionBehavior Default => new("auto", new("happy", "Yes? I was busy doing absolutely nothing."),
@@ -16,7 +16,8 @@ internal sealed record MinionBehavior(string Routine, MinionReply Click, MinionR
     };
 
     internal bool Valid() => Routines.Contains(Routine, StringComparer.Ordinal) &&
-        ValidReply(Click) && ValidReply(Hover) && ValidReply(Test);
+        ValidReply(Click) && ValidReply(Hover) && ValidReply(Test) &&
+        Personality is { Length: <= 400 } && !Personality.Any(char.IsControl);
 
     private static bool ValidReply(MinionReply? reply) => reply is not null &&
         reply.Pose is { Length: > 0 and <= 32 } && reply.Pose[0] is >= 'a' and <= 'z' &&

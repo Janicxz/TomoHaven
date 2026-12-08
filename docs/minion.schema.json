@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "TomoHaven Minion manifest v1",
+  "title": "TomoHaven companion manifest v1",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -60,6 +60,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "personality": {
+          "type": "string",
+          "maxLength": 400,
+          "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F]*$"
+        },
         "routine": {
           "enum": [
             "auto",

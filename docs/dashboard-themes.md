@@ -8,4 +8,4 @@ Start from a preset and edit the five colors, base font, or size. Use six-digit 
 
 Text must have 4.5:1 contrast against the background and widget surface. Accents and card borders have a 3:1 floor against their relevant backgrounds. Custom themes recolor buttons, text fields, drop-downs, list items, and tabs alongside the dashboard. Keyboard focus is outlined in the accent color. The font list reflects installed fonts; unavailable fonts fall back to the Windows message font. The font size is the base size; fixed headings and large readouts keep their intended scale.
 
-Windows high contrast always takes precedence. Custom themes remain saved but are not rendered while high contrast is on. Themes are stored locally in `themes.json` alongside layout preferences and are not exported with Minion artwork.
+Windows high contrast always takes precedence. Custom themes remain saved but are not rendered while high contrast is on. Themes are stored locally in `themes.json` alongside layout preferences and are not exported with companion artwork.

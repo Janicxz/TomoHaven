@@ -25,15 +25,11 @@ internal sealed partial class Dashboard
 
 internal sealed class MinionStudio : Window
 {
-    internal static readonly string ManifestPrompt = "Write JSON only for a TomoHaven Minion. Use version: 1, scale 0.25–1, anchorX and anchorY 0–1, "
-        + "and poses as an array of objects with file, state, and integer weight 1–100. Use flat PNG filenames, include idle.png mapped to idle, "
-        + "and use lowercase state IDs with letters, digits and hyphens, beginning with a letter. Optional behavior: routine auto, idle or night-owl; "
-        + "click, hover and test each have pose (state ID) and text (plain text under 121 characters, or empty). "
-        + "No executable code, expressions, external links, dependencies, frame timings, or nested paths.";
     private static readonly string[] Standard = ["idle", "happy", "curious", "sleep", "warning", "read", "gaming", "music", "mic-muted", "peek"];
     private readonly List<StudioPose> poses;
     private readonly ComboBox catalog = new() { DisplayMemberPath = "File", MinWidth = 160 };
     private readonly ComboBox addState = new() { ItemsSource = Standard, SelectedItem = "happy" };
+    private readonly TextBox personality = new() { MaxLength = 400, TextWrapping = TextWrapping.Wrap };
     private readonly ComboBox routine = new() { ItemsSource = MinionBehavior.Routines };
     private readonly ComboBox[] replyPose = [new(), new(), new()];
     private readonly TextBox[] replyText = [new() { MaxLength = 120 }, new() { MaxLength = 120 }, new() { MaxLength = 120 }];
@@ -49,7 +45,7 @@ internal sealed class MinionStudio : Window
     internal MinionStudio(MinionPackage? current)
     {
         poses = current?.StudioPoses().ToList() ?? [MinionPackage.StockStudioPose()];
-        Title = "Minion Studio";
+        Title = "Companion Studio";
         Width = 620;
         Height = 680;
         MinWidth = 465;
@@ -59,14 +55,7 @@ internal sealed class MinionStudio : Window
         anchorX.Value = current?.AnchorX ?? .5;
         anchorY.Value = current?.AnchorY ?? 1;
         var behavior = current?.Behavior ?? MinionBehavior.Default;
-        routine.SelectedItem = behavior.Routine;
-        for (int i = 0; i < 3; i++)
-        {
-            var item = behavior.For(Kind(i));
-            replyText[i].Text = item.Text;
-            replyPose[i].ItemsSource = Standard.Append(item.Pose).Distinct().ToArray();
-            replyPose[i].SelectedItem = item.Pose;
-        }
+        ApplyBehavior(behavior);
 
         var root = new DockPanel { Margin = new Thickness(16) };
         var footer = new StackPanel();
@@ -75,8 +64,8 @@ internal sealed class MinionStudio : Window
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         footer.Children.Add(status);
         var buttons = new WrapPanel();
-        Button(buttons, "_Use this Minion", () => Finish(false));
-        Button(buttons, "_Export .minion…", () => Finish(true));
+        Button(buttons, "_Use this companion", () => Finish(false));
+        Button(buttons, "_Export .tomo…", () => Finish(true));
         buttons.Children.Add(new Button { Content = "Cancel", IsCancel = true, Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 3, 5, 2) });
         footer.Children.Add(buttons);
 
@@ -91,7 +80,9 @@ internal sealed class MinionStudio : Window
 
         var tabs = new TabControl();
         root.Children.Add(tabs);
-        var art = Tab("1 · Artwork");
+        var wizard = Tab("Companion wizard");
+        wizard.Children.Add(new CharacterPromptPane(value => status.Text = value, UseGeneratedBehavior, ImportWizardArt));
+        var art = Tab("Artwork");
         var artActions = new WrapPanel();
         Button(artActions, "_Use stock idle", UseStock);
         Button(artActions, "Replace idle _PNG…", () => PickArt(true));
@@ -106,7 +97,8 @@ internal sealed class MinionStudio : Window
         Field(art, "_Horizontal anchor (left to right)", anchorX);
         Field(art, "_Vertical anchor (top to bottom)", anchorY);
 
-        var behaviorTab = Tab("2 · Behavior");
+        var behaviorTab = Tab("Behavior");
+        Field(behaviorTab, "Personality description", personality);
         Field(behaviorTab, "_Routine", routine);
         string[] labels = ["Click", "Hover", "Test event"];
         for (int i = 0; i < labels.Length; i++)
@@ -117,11 +109,6 @@ internal sealed class MinionStudio : Window
             Button(behaviorTab, "Preview " + labels[i].ToLowerInvariant(), () => PreviewCue(captured));
         }
 
-        var prompts = Tab("3 · Prompts");
-        prompts.Children.Add(new CharacterPromptPane(value => status.Text = value));
-        Prompt(prompts, "Manifest prompt", ManifestPrompt);
-        prompts.Children.Add(new TextBlock { Text = "Optional: paste either prompt into a generator of your choice. Studio never contacts one.",
-            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0) });
         catalog.SelectionChanged += (_, _) => RenderSelected();
         scale.ValueChanged += (_, _) => RenderSelected();
         anchorX.ValueChanged += (_, _) => RenderSelected();
@@ -154,15 +141,42 @@ internal sealed class MinionStudio : Window
         panel.Children.Add(b);
     }
 
-    private void Prompt(Panel panel, string title, string copy)
+    private void ApplyBehavior(MinionBehavior behavior)
     {
-        var read = new TextBox { Text = copy, IsReadOnly = true, TextWrapping = TextWrapping.Wrap };
-        Field(panel, title, read);
-        Button(panel, "Copy " + title.ToLowerInvariant(), () =>
+        personality.Text = behavior.Personality;
+        routine.SelectedItem = behavior.Routine;
+        for (int i = 0; i < 3; i++)
         {
-            try { Clipboard.SetText(copy); status.Text = "Prompt copied."; }
-            catch (System.Runtime.InteropServices.ExternalException) { status.Text = "Couldn't access the clipboard. Select and copy the prompt instead."; }
-        });
+            var item = behavior.For(Kind(i));
+            replyText[i].Text = item.Text;
+            replyPose[i].ItemsSource = Standard.Concat(poses.Select(p => p.State)).Append(item.Pose).Distinct().ToArray();
+            replyPose[i].SelectedItem = item.Pose;
+        }
+    }
+
+    private void UseGeneratedBehavior(MinionBehavior behavior)
+    {
+        ApplyBehavior(behavior);
+        PreviewCue(0);
+        status.Text = "Personality and reactions added to the draft. Your artwork was kept.";
+    }
+
+    private async Task ImportWizardArt(string folder)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            var incoming = await Task.Run(() => MinionPackage.Load(folder, folder: true).StudioPoses());
+            if (closed) return;
+            poses.Clear();
+            poses.AddRange(incoming);
+            RefreshCatalog("idle.png");
+            status.Text = $"Loaded {incoming.Length} PNG pose(s). The draft's personality and behavior were kept.";
+        }
+        catch (Exception ex) when (MinionPackage.IsInputError(ex))
+        { if (!closed) status.Text = "Couldn't load the artwork folder. " + ex.Message; }
+        finally { busy = false; }
     }
 
     private void UseStock()
@@ -226,7 +240,7 @@ internal sealed class MinionStudio : Window
     private MinionBehavior ReadBehavior()
     {
         MinionReply Read(int i) => new(replyPose[i].SelectedItem as string ?? "idle", replyText[i].Text.Trim());
-        return new(routine.SelectedItem as string ?? "auto", Read(0), Read(1), Read(2));
+        return new(routine.SelectedItem as string ?? "auto", Read(0), Read(1), Read(2), personality.Text.Trim());
     }
 
     private void RenderSelected() => Render(catalog.SelectedItem as StudioPose ?? poses.First(p => p.File == "idle.png"), "");
@@ -257,6 +271,11 @@ internal sealed class MinionStudio : Window
 
     internal MinionPackage SmokeDraft()
     {
+        var persona = CompanionPersonaJson.Parse(CompanionPersonaJson.Example);
+        UseGeneratedBehavior(persona);
+        if (ReadBehavior() != persona || previewLine.Text != "You rang?")
+            throw new InvalidOperationException("Wizard personality or reactions were not applied to Studio.");
+
         routine.SelectedItem = "idle";
         replyPose[0].SelectedItem = "idle";
         replyText[0].Text = "Studio example reply.";
@@ -274,8 +293,8 @@ internal sealed class MinionStudio : Window
         string? path = null;
         if (export)
         {
-            var picker = new Microsoft.Win32.SaveFileDialog { Filter = "Minion package (*.minion)|*.minion",
-                AddExtension = true, DefaultExt = ".minion", FileName = "companion.minion", OverwritePrompt = true };
+            var picker = new Microsoft.Win32.SaveFileDialog { Filter = "TomoHaven companion (*.tomo)|*.tomo",
+                AddExtension = true, DefaultExt = ".tomo", FileName = "companion.tomo", OverwritePrompt = true };
             if (picker.ShowDialog(this) != true) return;
             path = picker.FileName;
         }
@@ -296,7 +315,7 @@ internal sealed class MinionStudio : Window
             else { Applied = built; DialogResult = true; }
         }
         catch (Exception ex) when (MinionPackage.IsInputError(ex))
-        { if (!closed) status.Text = "Couldn't build this Minion. " + ex.Message; }
+        { if (!closed) status.Text = "Couldn't build this companion. " + ex.Message; }
         finally { busy = false; }
     }
 }
