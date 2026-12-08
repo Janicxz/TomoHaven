@@ -16,7 +16,7 @@ internal sealed partial class Dashboard : Window
     private bool? microphoneMuted;
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock reactionText = new() { FontSize = 16, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
-    private readonly Image companion = new() { Width = 224, Height = 160, Stretch = Stretch.Uniform };
+    private readonly Image companion = new() { Width = PoseStageWidth, Height = PoseStageHeight, Stretch = Stretch.Uniform };
     private readonly LocalTimeWidgets localTime = new();
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly bool smoke;
@@ -29,8 +29,8 @@ internal sealed partial class Dashboard : Window
     {
         this.smoke = smoke;
         Title = "TomoHaven";
-        Width = 350;
-        Height = 700;
+        Width = WindowsNative.SidebarWidth;
+        Height = WindowsNative.SidebarHeight;
         ShowInTaskbar = false;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
@@ -43,7 +43,7 @@ internal sealed partial class Dashboard : Window
         media.MuteChanged += muted => { microphoneMuted = muted; RefreshReaction(); };
         InitLayout(panel);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
 
         SourceInitialized += (_, _) =>
         {

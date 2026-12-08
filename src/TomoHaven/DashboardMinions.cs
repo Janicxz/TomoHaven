@@ -14,7 +14,9 @@ internal sealed partial class Dashboard
 {
     private readonly TextBlock minionStatus = new() { TextWrapping = TextWrapping.Wrap, MaxWidth = 250 };
     private readonly ComboBox poseList = new() { MinWidth = 182, MaxWidth = 250, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly Grid poseStage = new() { Width = 224, Height = 160, ClipToBounds = true };
+    private const double PoseStageWidth = 260;
+    private const double PoseStageHeight = 208;
+    private readonly Grid poseStage = new() { Width = PoseStageWidth, Height = PoseStageHeight, ClipToBounds = true };
     private readonly DispatcherTimer minionDebounce = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private FileSystemWatcher? minionWatcher;
     private MinionPackage? minion;
@@ -27,7 +29,11 @@ internal sealed partial class Dashboard
     private void InitMinions(StackPanel pet, WrapPanel actions, StackPanel options)
     {
         poseStage.Children.Add(companion);
-        pet.Children.Add(poseStage);
+        pet.Children.Add(new Viewbox
+        {
+            Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = poseStage,
+            MaxHeight = PoseStageHeight
+        });
         AddButton(actions, "Minion _Studio…", OpenMinionStudio);
         AddButton(actions, "_Open PNG", Import);
         AddButton(actions, "Open _folder", OpenMinionFolder);
@@ -227,12 +233,12 @@ internal sealed partial class Dashboard
         var p = (pinPreview.IsChecked == true ? poseList.SelectedItem as MinionVariant :
             model.Variants.FirstOrDefault(v => v.File == minionFrame.File)) ?? model.Idle;
         if (ReferenceEquals(companion.Source, p.Image)) return;
-        double fit = Math.Min(224d / p.Image.PixelWidth, 160d / p.Image.PixelHeight) * model.Scale;
+        double fit = Math.Min(PoseStageWidth / p.Image.PixelWidth, PoseStageHeight / p.Image.PixelHeight) * model.Scale;
         companion.Width = p.Image.PixelWidth * fit;
         companion.Height = p.Image.PixelHeight * fit;
         companion.HorizontalAlignment = HorizontalAlignment.Left;
         companion.VerticalAlignment = VerticalAlignment.Top;
-        companion.Margin = new Thickness((224 - companion.Width) * model.AnchorX, (160 - companion.Height) * model.AnchorY, 0, 0);
+        companion.Margin = new Thickness((PoseStageWidth - companion.Width) * model.AnchorX, (PoseStageHeight - companion.Height) * model.AnchorY, 0, 0);
         companion.Source = p.Image;
         RenderOptions.SetBitmapScalingMode(companion, BitmapScalingMode.HighQuality);
     }
@@ -250,8 +256,8 @@ internal sealed partial class Dashboard
         pinPreview.Visibility = Visibility.Collapsed;
         poseList.ItemsSource = null;
         poseList.Visibility = Visibility.Collapsed;
-        companion.Width = 224;
-        companion.Height = 160;
+        companion.Width = PoseStageWidth;
+        companion.Height = PoseStageHeight;
         companion.Margin = new Thickness(0);
         minionStatus.Text = "";
     }
@@ -310,7 +316,7 @@ internal sealed partial class Dashboard
             File.WriteAllText(manifest, valid);
             SelectMinion(folder, true);
             await Until(() => minionWatcher is not null && minion?.Variants.Length == 2, "dashboard import and watcher");
-            Expect(companion.Width <= 112 && companion.Margin.Left == 0 &&
+            Expect(companion.Width <= PoseStageWidth / 2 && companion.Margin.Left == 0 &&
                 ReferenceEquals(poseList.SelectedItem, minion!.Idle), "preview scale, anchor and idle");
             File.WriteAllText(manifest, """{"version":1,"version":1}""");
             await Until(() => minionStatus.Text.StartsWith("Keeping the last valid", StringComparison.Ordinal), "invalid hot reload notice");

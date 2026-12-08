@@ -14,9 +14,11 @@ internal sealed partial class Dashboard
     private readonly LayoutFiles layoutFiles = LayoutFiles.User();
     private LayoutDocument layout = LayoutDocument.Preset("Right sidebar");
     private readonly TextBlock layoutWarning = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly TextBlock profileCaption = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private readonly Grid settingsFallback = new() { Margin = new Thickness(4) };
+    private readonly Grid petCogSlot = new();
     private readonly StackPanel settingsPanel = new() { Margin = new Thickness(18) };
-    private readonly Button settingsCog = new() { Content = "⚙", FontSize = 19, Width = 36, Height = 34, ToolTip = "Dashboard settings" };
+    private readonly Button settingsCog = new() { Content = "⚙", FontSize = 18, Width = 34, Height = 32, Padding = new Thickness(0),
+        HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Dashboard settings" };
     private Window? settingsWindow;
     private Window SettingsOwner => settingsWindow ?? this;
     private bool firstRunTheme;
@@ -65,16 +67,13 @@ internal sealed partial class Dashboard
         settingsPanel.Children.Add(status);
         InitProfiles(settingsPanel);
 
-        var header = new DockPanel { Margin = new Thickness(4, 0, 4, 5) };
-        DockPanel.SetDock(settingsCog, Dock.Right);
         System.Windows.Automation.AutomationProperties.SetName(settingsCog, "Dashboard settings");
         settingsCog.Click += (_, _) => ShowDashboardSettings();
-        header.Children.Add(settingsCog);
-        header.Children.Add(profileCaption);
-        panel.Children.Add(header);
+        panel.Children.Add(settingsFallback);
         panel.Children.Add(layoutWarning);
 
         var pet = new StackPanel();
+        pet.Children.Add(petCogSlot);
         var petSettings = new StackPanel();
         InitMinions(pet, new WrapPanel(), petSettings);
         settingsPanel.Children.Add(new Expander { Header = "Companion", Content = petSettings, Margin = new Thickness(0, 8, 0, 0) });
@@ -188,7 +187,6 @@ internal sealed partial class Dashboard
 
     private void RenderLayout()
     {
-        profileCaption.Text = layout.Profile;
         RefreshProfile();
         widgetArea.LayoutTransform = new ScaleTransform(layout.Scale, layout.Scale);
         foreach (var border in widgetBorders) border.Child = null;
@@ -196,6 +194,11 @@ internal sealed partial class Dashboard
         widgetArea.ColumnDefinitions.Clear();
         widgetArea.RowDefinitions.Clear();
         string[] names = [layout.First, layout.Second, layout.Third];
+        petCogSlot.Children.Clear();
+        settingsFallback.Children.Clear();
+        bool hasCompanion = names.Contains("Companion");
+        settingsFallback.Visibility = hasCompanion ? Visibility.Collapsed : Visibility.Visible;
+        (hasCompanion ? petCogSlot : settingsFallback).Children.Add(settingsCog);
         for (int i = 0; i < names.Length; i++)
         {
             widgetArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -222,7 +225,7 @@ internal sealed partial class Dashboard
         ApplyProfileTheme();
     }
 
-    internal bool LayoutRendered => widgetArea.Children.Count == 3 && profileCaption.Text == "Everyday"
+    internal bool LayoutRendered => widgetArea.Children.Count == 3
         && ReferenceEquals(widgetBorders[0].Child, companionWidget) && ReferenceEquals(widgetBorders[1].Child, localTime)
         && ReferenceEquals(widgetBorders[2].Child, metrics);
     internal void VerifySidebar()
@@ -233,7 +236,24 @@ internal sealed partial class Dashboard
             (applied is not { } placed || !area.Contains(placed) || placed.Width >= area.Width || placed.Height >= area.Height))
             throw new InvalidOperationException($"Sidebar native placement: area {area}, applied {applied}");
         if (WindowState != WindowState.Normal || ShowInTaskbar || !settingsCog.IsVisible || settingsPanel.Parent is not null ||
-            !localTime.CalendarSettingsCollapsed)
-            throw new InvalidOperationException("Sidebar visibility, settings cog, or collapsed calendar");
+            !ReferenceEquals(settingsCog.Parent, petCogSlot) || settingsFallback.Visibility != Visibility.Collapsed)
+            throw new InvalidOperationException("Sidebar visibility or settings cog placement");
+        if (Content is not ScrollViewer scroll || scroll.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled ||
+            scroll.ScrollableWidth > 0.1)
+            throw new InvalidOperationException("Sidebar must fit the viewport horizontally");
+
+        UpdateLayout();
+        if (!metrics.GraphsVisibleByDefault || !localTime.SidebarCalendarReady || poseStage.ActualHeight <= 160)
+            throw new InvalidOperationException("The graph tiles, calendar, and expanded Minion view must be visible by default");
+
+        var previous = layout;
+        try
+        {
+            layout = LayoutDocument.Preset("Utility only");
+            RenderLayout();
+            if (!ReferenceEquals(settingsCog.Parent, settingsFallback) || settingsFallback.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("Utility-only layout must retain a visible settings cog");
+        }
+        finally { layout = previous; RenderLayout(); }
     }
 }
