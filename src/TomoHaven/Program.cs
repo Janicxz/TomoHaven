@@ -195,7 +195,8 @@ internal static class Program
                         }
                         finally { File.Delete(studioFile); }
                         dashboard.Trigger();
-                        Check(dashboard.ReactionRendered, "synthetic event rendered");
+                        Check(dashboard.ReactionRendered, "synthetic event rendered above the companion");
+                        dashboard.VerifyTimerBubble();
                         dashboard.Toggle();
                         Check(!dashboard.IsVisible, "dashboard hidden");
                         dashboard.Toggle();
