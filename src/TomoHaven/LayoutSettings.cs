@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System;
 using System.IO;
 using System.Linq;
@@ -13,19 +14,22 @@ internal sealed class LayoutSettings : Window
     private readonly ComboBox profiles = new();
     private readonly ComboBox displays = new();
     private readonly ComboBox[] slots = [new(), new(), new()];
-    private readonly Slider split = new() { Minimum = 0.25, Maximum = 0.75, TickFrequency = 0.05, IsSnapToTickEnabled = true, SmallChange = 0.05 };
+    private readonly ComboBox theme = new();
+    private readonly Action<string>? saveTheme;
     private readonly Slider scale = new() { Minimum = 0.75, Maximum = 1.5, TickFrequency = 0.05, IsSnapToTickEnabled = true, SmallChange = 0.05 };
     private readonly TextBlock warning = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 6) };
     private readonly LayoutFiles files;
     private readonly LayoutDocument original;
     private bool filling;
 
+    internal string? SelectedTheme => theme.SelectedItem as string;
     internal LayoutDocument? Saved { get; private set; }
 
-    internal LayoutSettings(LayoutFiles files, LayoutDocument layout, WindowsNative.Display[] monitors, bool firstRun)
+    internal LayoutSettings(LayoutFiles files, LayoutDocument layout, WindowsNative.Display[] monitors, bool firstRun, string selectedTheme, IEnumerable<string> customThemes, Action<string>? saveTheme)
     {
         this.files = files;
         original = layout;
+        this.saveTheme = saveTheme;
         Title = firstRun ? "Set up TomoHaven" : "Dashboard layout";
         Width = 480;
         Height = 670;
@@ -35,10 +39,17 @@ internal sealed class LayoutSettings : Window
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock
         {
-            Text = firstRun ? "Pick a display, a starter profile and a layout. No account needed. Choose Utility only if you prefer no companion."
+            Text = firstRun ? "Pick a theme, display, starter profile and sidebar layout. No account needed. Choose Utility only if you prefer no companion."
                 : "Each widget can appear in one slot. Changes take effect when saved.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
         });
+        if (firstRun)
+        {
+            theme.ItemsSource = ThemeDocument.BuiltIns.Concat(customThemes).ToArray();
+            theme.SelectedItem = ((string[])theme.ItemsSource).FirstOrDefault(name =>
+                name.Equals(selectedTheme, StringComparison.OrdinalIgnoreCase)) ?? "Cyberpunk";
+            Setup(panel, "_Theme", theme);
+        }
         Setup(panel, "_Monitor", displays);
         Setup(panel, "_Starter profile", profiles);
         Setup(panel, "_Template", templates);
@@ -47,7 +58,6 @@ internal sealed class LayoutSettings : Window
             slots[i].ItemsSource = LayoutDocument.Widgets;
             Setup(panel, $"Slot _{i + 1}", slots[i]);
         }
-        Setup(panel, "First _column width (25–75%)", split);
         Setup(panel, "_Widget scale (75–150%)", scale);
 
         displays.DisplayMemberPath = nameof(WindowsNative.Display.Label);
@@ -68,8 +78,8 @@ internal sealed class LayoutSettings : Window
         var actions = new WrapPanel();
         panel.Children.Add(actions);
         AddButton(actions, firstRun ? "_Finish setup" : "_Save", () => Save(ReadForm()), isDefault: true);
-        if (firstRun) AddButton(actions, "Use _defaults", () => Save(LayoutDocument.Preset("Sidekick columns")));
-        else AddButton(actions, "_Reset template", () => Fill(LayoutDocument.Preset("Sidekick columns")));
+        if (firstRun) AddButton(actions, "Use _defaults", () => Save(LayoutDocument.Preset("Right sidebar")));
+        else AddButton(actions, "_Reset template", () => Fill(LayoutDocument.Preset("Right sidebar")));
         AddButton(actions, "_Cancel", () => DialogResult = false, isCancel: true);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Fill(layout);
@@ -96,7 +106,7 @@ internal sealed class LayoutSettings : Window
         try
         {
             profiles.SelectedItem = value.Profile;
-            templates.SelectedItem = value.Template;
+            templates.SelectedItem = value.Template == "Sidekick columns" ? "Right sidebar" : value.Template;
             var choice = ((WindowsNative.Display[])displays.ItemsSource).FirstOrDefault(d => d.Id == value.Monitor);
             displays.SelectedItem = choice ?? ((WindowsNative.Display[])displays.ItemsSource)[0];
             FillSlots(value);
@@ -110,8 +120,6 @@ internal sealed class LayoutSettings : Window
         slots[0].SelectedItem = value.First;
         slots[1].SelectedItem = value.Second;
         slots[2].SelectedItem = value.Third;
-        split.Value = value.Split;
-        split.IsEnabled = value.Template == "Sidekick columns";
     }
 
     private LayoutDocument ReadForm() => original with
@@ -119,7 +127,7 @@ internal sealed class LayoutSettings : Window
         Template = (string)templates.SelectedItem, Profile = (string)profiles.SelectedItem,
         Monitor = (displays.SelectedItem as WindowsNative.Display)?.Id,
         First = (string)slots[0].SelectedItem, Second = (string)slots[1].SelectedItem, Third = (string)slots[2].SelectedItem,
-        Scale = scale.Value, Split = split.Value
+        Scale = scale.Value
     };
 
     private void Save(LayoutDocument value)
@@ -131,11 +139,12 @@ internal sealed class LayoutSettings : Window
         }
         try
         {
+            if (theme.SelectedItem is string name) saveTheme?.Invoke(name);
             files.Save(value);
             Saved = value;
             DialogResult = true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { warning.Text = "Could not save your layout. Your current layout has not changed."; }
+        { warning.Text = "Could not save your settings. Check the settings folder and try again."; }
     }
 }

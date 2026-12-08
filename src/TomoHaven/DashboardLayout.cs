@@ -12,9 +12,14 @@ namespace TomoHaven;
 internal sealed partial class Dashboard
 {
     private readonly LayoutFiles layoutFiles = LayoutFiles.User();
-    private LayoutDocument layout = LayoutDocument.Preset("Sidekick columns");
+    private LayoutDocument layout = LayoutDocument.Preset("Right sidebar");
     private readonly TextBlock layoutWarning = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly TextBlock profileCaption = new() { FontSize = 16, Margin = new Thickness(0, 0, 0, 16) };
+    private readonly TextBlock profileCaption = new() { VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+    private readonly StackPanel settingsPanel = new() { Margin = new Thickness(18) };
+    private readonly Button settingsCog = new() { Content = "⚙", FontSize = 19, Width = 36, Height = 34, ToolTip = "Dashboard settings" };
+    private Window? settingsWindow;
+    private Window SettingsOwner => settingsWindow ?? this;
+    private bool firstRunTheme;
     private readonly Grid widgetArea = new();
     private readonly Border[] widgetBorders = [new(), new(), new()];
     private readonly DispatcherTimer layoutDebounce = new() { Interval = TimeSpan.FromMilliseconds(350) };
@@ -33,6 +38,7 @@ internal sealed partial class Dashboard
             var boot = layoutFiles.Startup();
             layout = boot.Layout;
             layoutWarning.Text = boot.Warning ?? "";
+            firstRunTheme = boot.IsFirstRun;
             if (boot.IsFirstRun)
                 Loaded += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,
                     new Action(() => ShowLayoutSettings(firstRun: true)));
@@ -47,32 +53,67 @@ internal sealed partial class Dashboard
             StartLayoutWatcher();
         }
 
-        panel.Children.Add(new TextBlock { Text = "TomoHaven", FontSize = 38, FontWeight = FontWeights.SemiBold });
-        panel.Children.Add(profileCaption);
         var actions = new WrapPanel();
-        AddButton(actions, "_Layout settings", () => ShowLayoutSettings(firstRun: false));
-        InitTheme(panel, actions);
-        AddButton(actions, "_Hide to tray", Hide);
+        AddButton(actions, "_Layout and monitor", () => ShowLayoutSettings(firstRun: false));
+        InitTheme(settingsPanel, actions);
+        if (firstRunTheme && !File.Exists(new ThemeFiles(layoutFiles.Folder).Location) && string.IsNullOrEmpty(themeNotice.Text))
+            themes = ThemeDocument.FirstRun;
+        AddButton(actions, "_Hide to tray", () => { settingsWindow?.Close(); Hide(); });
         AddButton(actions, "E_xit", () => Application.Current.Shutdown());
-        panel.Children.Add(actions);
-        panel.Children.Add(status);
+        settingsPanel.Children.Add(actions);
+        settingsPanel.Children.Add(status);
+        InitProfiles(settingsPanel);
+
+        var header = new DockPanel { Margin = new Thickness(4, 0, 4, 5) };
+        DockPanel.SetDock(settingsCog, Dock.Right);
+        System.Windows.Automation.AutomationProperties.SetName(settingsCog, "Dashboard settings");
+        settingsCog.Click += (_, _) => ShowDashboardSettings();
+        header.Children.Add(settingsCog);
+        header.Children.Add(profileCaption);
+        panel.Children.Add(header);
         panel.Children.Add(layoutWarning);
-        InitProfiles(panel);
 
         var pet = new StackPanel();
-        InitMinions(pet, new WrapPanel());
+        var petSettings = new StackPanel();
+        InitMinions(pet, new WrapPanel(), petSettings);
+        settingsPanel.Children.Add(new Expander { Header = "Companion", Content = petSettings, Margin = new Thickness(0, 8, 0, 0) });
         companionWidget = pet;
-        clockWidget = new Expander { Header = "Clock, calendar and timer", Content = localTime, IsExpanded = true };
+        clockWidget = localTime;
 
         panel.Children.Add(widgetArea);
         RenderLayout();
+    }
+
+    private void ShowDashboardSettings()
+    {
+        if (settingsWindow is not null || !IsVisible) return;
+        var scroll = new ScrollViewer { Content = settingsPanel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var dialog = new Window
+        {
+            Owner = this, Title = "Dashboard settings", Width = 420, Height = 520, MinWidth = 300, MinHeight = 260,
+            ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = scroll
+        };
+        settingsWindow = dialog;
+        StyleDialog(dialog);
+        try { dialog.ShowDialog(); }
+        finally { scroll.Content = null; settingsWindow = null; }
+    }
+
+    private void SaveFirstRunTheme(string name)
+    {
+        var next = themes with { Selected = name };
+        new ThemeFiles(layoutFiles.Folder).Save(next);
+        themes = next;
+        themeNotice.Text = "";
+        ApplyProfileTheme();
     }
 
     private void ShowLayoutSettings(bool firstRun)
     {
         if (layoutClosed || !IsVisible || smoke) return;
         availableDisplays = WindowsNative.Displays();
-        var dialog = new LayoutSettings(layoutFiles, layout, availableDisplays, firstRun) { Owner = this };
+        var dialog = new LayoutSettings(layoutFiles, layout, availableDisplays, firstRun,
+            themes.Selected, themes.Customs.Select(x => x.Name), firstRun ? SaveFirstRunTheme : null) { Owner = SettingsOwner };
         StyleDialog(dialog);
         if (dialog.ShowDialog() == true && dialog.Saved is { } saved)
         {
@@ -146,7 +187,7 @@ internal sealed partial class Dashboard
 
     private void RenderLayout()
     {
-        profileCaption.Text = $"{layout.Profile} · {layout.Template}";
+        profileCaption.Text = layout.Profile;
         RefreshProfile();
         widgetArea.LayoutTransform = new ScaleTransform(layout.Scale, layout.Scale);
         foreach (var border in widgetBorders) border.Child = null;
@@ -154,13 +195,6 @@ internal sealed partial class Dashboard
         widgetArea.ColumnDefinitions.Clear();
         widgetArea.RowDefinitions.Clear();
         string[] names = [layout.First, layout.Second, layout.Third];
-        bool columns = layout.Template == "Sidekick columns" && names[0] != "Empty" &&
-            names.Skip(1).Any(name => name != "Empty");
-        if (columns)
-        {
-            widgetArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(layout.Split, GridUnitType.Star), MinWidth = 250 });
-            widgetArea.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1 - layout.Split, GridUnitType.Star), MinWidth = 280 });
-        }
         for (int i = 0; i < names.Length; i++)
         {
             widgetArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -177,16 +211,20 @@ internal sealed partial class Dashboard
             card.SetResourceReference(Border.BorderBrushProperty, ThemeVisual.BorderKey);
             card.SetResourceReference(Border.BackgroundProperty, ThemeVisual.SurfaceKey);
             card.BorderThickness = new Thickness(1);
-            card.Padding = new Thickness(12);
+            card.Padding = new Thickness(9);
+            card.CornerRadius = new CornerRadius(8);
             card.Margin = new Thickness(4);
-            card.HorizontalAlignment = layout.Template == "Center stage" ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
-            Grid.SetRow(card, columns && i > 0 ? i - 1 : i);
-            Grid.SetColumn(card, columns && i > 0 ? 1 : 0);
-            Grid.SetRowSpan(card, columns && i == 0 ? 3 : 1);
+            card.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Grid.SetRow(card, i);
             widgetArea.Children.Add(card);
         }
         ApplyProfileTheme();
     }
 
-    internal bool LayoutRendered => widgetArea.Children.Count == 3 && profileCaption.Text.Contains("Everyday", StringComparison.Ordinal);
+    internal bool LayoutRendered => widgetArea.Children.Count == 3 && profileCaption.Text == "Everyday"
+        && ReferenceEquals(widgetBorders[0].Child, companionWidget) && ReferenceEquals(widgetBorders[1].Child, localTime)
+        && ReferenceEquals(widgetBorders[2].Child, metrics);
+    internal bool SidebarRendered => applied is { } placed && placed.Width > 0 && placed.Height > 0
+        && WindowState == WindowState.Normal && !ShowInTaskbar && settingsCog.IsVisible && !settingsPanel.IsVisible
+        && localTime.CalendarSettingsCollapsed;
 }

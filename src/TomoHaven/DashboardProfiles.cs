@@ -117,7 +117,7 @@ internal sealed partial class Dashboard
     private void EditProfiles()
     {
         if (smoke || !IsVisible) return;
-        var dialog = new ProfileSettings(new ProfileFiles(layoutFiles.Folder), profileData, layout.Profile) { Owner = this };
+        var dialog = new ProfileSettings(new ProfileFiles(layoutFiles.Folder), profileData, layout.Profile) { Owner = SettingsOwner };
         StyleDialog(dialog);
         if (dialog.ShowDialog() != true || dialog.Saved is not { } saved) return;
         profileData = saved;

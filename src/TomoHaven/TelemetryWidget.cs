@@ -15,6 +15,7 @@ namespace TomoHaven;
 
 internal sealed class TelemetryWidget : StackPanel
 {
+    private readonly Expander details = new() { Header = "_Graphs and top processes", Margin = new Thickness(0, 4, 0, 0) };
     private readonly TextBlock adapters = new() { TextWrapping = TextWrapping.Wrap, FontSize = 11 };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly ListBox cpuRanks = new() { MaxHeight = 210, MinWidth = 160 };
@@ -34,25 +35,32 @@ internal sealed class TelemetryWidget : StackPanel
 
     internal TelemetryWidget()
     {
-        Children.Add(new TextBlock { Text = "System overview", FontSize = 22 });
+        Children.Add(new TextBlock { Text = "System overview", FontSize = 16, FontWeight = FontWeights.SemiBold });
+        var graphs = new StackPanel();
+        var summary = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(0, 4, 0, 0) };
+        Children.Add(summary);
         for (int i = 0; i < lines.Length; i++)
         {
-            var label = new TextBlock { FontSize = 17 };
+            var label = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 5, 2) };
             var graph = new Canvas { Width = 180, Height = 28, HorizontalAlignment = HorizontalAlignment.Left,
                 IsHitTestVisible = false, Margin = new Thickness(0, 0, 0, 4) };
             lines[i] = (label, graph);
-            Children.Add(label);
-            Children.Add(graph);
+            summary.Children.Add(label);
+            graphs.Children.Add(new TextBlock { Text = (new[] { "CPU", "RAM", "GPU", "Dedicated VRAM" })[i] });
+            graphs.Children.Add(graph);
         }
-        Children.Add(adapters);
-        Children.Add(new Label { Content = "Show _top processes", Target = rankCount });
-        Children.Add(rankCount);
-        Children.Add(new Label { Content = "Top CPU · % of machine capacity", Target = cpuRanks });
+        details.Content = graphs;
+        details.Expanded += (_, _) => nextRead = default;
+        Children.Add(details);
+        graphs.Children.Add(adapters);
+        graphs.Children.Add(new Label { Content = "Show _top processes", Target = rankCount });
+        graphs.Children.Add(rankCount);
+        graphs.Children.Add(new Label { Content = "Top CPU · % of machine capacity", Target = cpuRanks });
         AutomationProperties.SetName(cpuRanks, "Top CPU processes");
-        Children.Add(cpuRanks);
-        Children.Add(new Label { Content = "Top RAM · working set", Target = ramRanks });
+        graphs.Children.Add(cpuRanks);
+        graphs.Children.Add(new Label { Content = "Top RAM · working set", Target = ramRanks });
         AutomationProperties.SetName(ramRanks, "Top RAM processes");
-        Children.Add(ramRanks);
+        graphs.Children.Add(ramRanks);
         var taskManager = new Button { Content = "_Open Task Manager", HorizontalAlignment = HorizontalAlignment.Left,
             Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 6, 0, 0) };
         taskManager.Click += (_, _) =>
@@ -66,8 +74,8 @@ internal sealed class TelemetryWidget : StackPanel
             catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
             { status.Text = "Windows Task Manager could not be opened."; }
         };
-        Children.Add(taskManager);
-        Children.Add(status);
+        graphs.Children.Add(taskManager);
+        graphs.Children.Add(status);
         rankCount.SelectionChanged += (_, _) => RenderRanks();
         Render(new SystemSample(null, null, [], []), captureHistory: false);
     }
@@ -77,7 +85,7 @@ internal sealed class TelemetryWidget : StackPanel
         if (!IsVisible && !companionNeedsSamples) { if (nextRead.HasValue) Suspend(); return; }
         var now = sampleClock.Elapsed;
         if (busy || ended || (nextRead is { } next && now < next)) return;
-        bool includeProcesses = IsVisible;
+        bool includeProcesses = IsVisible && details.IsExpanded;
         nextRead = now.Add(TimeSpan.FromSeconds(2));
         busy = true;
         int revision = generation;
@@ -130,7 +138,7 @@ internal sealed class TelemetryWidget : StackPanel
         Draw(0, "CPU", sample.Cpu, "%", history.Select(x => x.Cpu).ToArray(), 100);
         Draw(1, "RAM", sample.Ram, "%", history.Select(x => x.Ram).ToArray(), 100);
         Draw(2, "GPU", sample.Gpu, "%", history.Select(x => x.Gpu).ToArray(), 100);
-        Draw(3, "Dedicated VRAM used", sample.DedicatedMiB, " MiB",
+        Draw(3, "VRAM", sample.DedicatedMiB, " MiB",
             history.Select(x => x.Vram).ToArray(), Math.Max(1, history.Select(x => x.Vram).Max() ?? 1));
         adapters.Text = sample.Adapters.Length == 0 ? "" : string.Join(Environment.NewLine, sample.Adapters.Take(8)
             .Select(x => $"{x.Id}: {Format(x.Busy, "%")} · {Format(x.DedicatedMiB, " MiB")}"));
