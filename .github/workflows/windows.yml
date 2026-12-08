@@ -83,20 +83,20 @@ jobs:
               -not (Select-String -Quiet -LiteralPath $report -Pattern '^PASS:')) {
             throw "WPF smoke test failed (exit $($process.ExitCode))."
           }
-      - name: Generate and reopen sample Minions
+      - name: Generate and reopen sample companions
         shell: pwsh
         run: |
-          $examples = Join-Path $PWD 'artifacts/app/Sample Minions'
+          $examples = Join-Path $PWD 'artifacts/app/Sample Companions'
           New-Item -ItemType Directory -Force $examples | Out-Null
           $exe = Join-Path $PWD 'artifacts/app/TomoHaven.exe'
-          $process = Start-Process -FilePath $exe -ArgumentList @('--make-sample-minions', ('"' + $examples + '"')) -PassThru
+          $process = Start-Process -FilePath $exe -ArgumentList @('--make-sample-companions', ('"' + $examples + '"')) -PassThru
           if (-not $process.WaitForExit(30000)) {
             Stop-Process -Id $process.Id -Force
-            throw 'Sample Minion generation timed out.'
+            throw 'Sample companion generation timed out.'
           }
           if ($process.ExitCode -ne 0 -or
-              @(Get-ChildItem -LiteralPath $examples -Filter '*.minion' -File).Count -ne 2) {
-            throw 'Sample Minion generation or validation failed.'
+              @(Get-ChildItem -LiteralPath $examples -Filter '*.tomo' -File).Count -ne 2) {
+            throw 'Sample companion generation or validation failed.'
           }
       - name: Package verified build and checksum
         shell: pwsh
@@ -115,8 +115,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not archive source.' }
           $zip = "TomoHaven-win-x64-$sha.zip"
           Compress-Archive -Path artifacts/app/* -DestinationPath "artifacts/dist/$zip"
-          Copy-Item 'artifacts/app/Sample Minions/*.minion' artifacts/dist/
-          $checks = $zip, $source, 'TomoHaven-Windows-Setup.exe', 'Stock-Cat.minion', 'Sentient-Toaster.minion', 'BUILD.txt' | ForEach-Object {
+          Copy-Item 'artifacts/app/Sample Companions/*.tomo' artifacts/dist/
+          $checks = $zip, $source, 'TomoHaven-Windows-Setup.exe', 'Stock-Cat.tomo', 'Sentient-Toaster.tomo', 'BUILD.txt' | ForEach-Object {
             $hash = (Get-FileHash "artifacts/dist/$_" -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $_"
           }

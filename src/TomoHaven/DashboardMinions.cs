@@ -62,11 +62,11 @@ internal sealed partial class Dashboard
         overlay.SizeChanged += (_, e) => speechLane.Width = e.NewSize.Width;
         scene.Children.Add(overlay);
         pet.Children.Add(scene);
-        AddButton(actions, "Minion _Studio…", OpenMinionStudio);
+        AddButton(actions, "Companion _Studio…", OpenMinionStudio);
         AddButton(actions, "_Open PNG", Import);
         AddButton(actions, "Open _folder", OpenMinionFolder);
-        AddButton(actions, "Open _Minion", OpenMinionArchive);
-        AddButton(actions, "_Export Minion", ExportMinion);
+        AddButton(actions, "Open _package", OpenMinionArchive);
+        AddButton(actions, "_Export companion", ExportMinion);
         AddButton(actions, "_Test reaction", Trigger);
         options.Children.Add(actions);
         poseList.DisplayMemberPath = "File";
@@ -95,9 +95,9 @@ internal sealed partial class Dashboard
                 {
                     string path = MinionPackage.LocalPath(paths[0]);
                     if ((File.GetAttributes(path) & FileAttributes.Directory) != 0) SelectMinion(path, true);
-                    else if (Path.GetExtension(path).Equals(".minion", StringComparison.OrdinalIgnoreCase)) SelectMinion(path, false);
+                    else if (MinionPackage.IsArchivePath(path)) SelectMinion(path, false);
                     else if (Path.GetExtension(path).Equals(".png", StringComparison.OrdinalIgnoreCase)) ImportPng(path);
-                    else minionStatus.Text = "Drop one PNG, Minion folder or .minion archive.";
+                    else minionStatus.Text = "Drop a PNG, companion folder, or .tomo package.";
                 }
                 catch (Exception ex) when (MinionPackage.IsInputError(ex)) { minionStatus.Text = ex.Message; }
             }
@@ -135,22 +135,22 @@ internal sealed partial class Dashboard
 
     private void OpenMinionFolder()
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Open Minion folder", Multiselect = false };
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Open companion folder", Multiselect = false };
         if (dialog.ShowDialog(SettingsOwner) == true) SelectMinion(dialog.FolderName, true);
     }
 
     private void OpenMinionArchive()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Minion package (*.minion)|*.minion", CheckFileExists = true };
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Companion packages (*.tomo;*.minion)|*.tomo;*.minion", CheckFileExists = true };
         if (dialog.ShowDialog(SettingsOwner) == true) SelectMinion(dialog.FileName, false);
     }
 
     private async void SelectMinion(string path, bool folder)
     {
-        if (minionBusy) { minionStatus.Text = "Minion is still loading. Try again in a moment."; return; }
+        if (minionBusy) { minionStatus.Text = "The companion is still loading. Try again in a moment."; return; }
         minionBusy = true;
         int revision = ++minionRevision;
-        minionStatus.Text = "Reading Minion…";
+        minionStatus.Text = "Reading companion…";
         // Start watching a new source only after a successful load. Old watcher stays available on failure.
         (MinionPackage? next, string? error) result;
         try { result = await Task.Run(() => TryMinion(path, folder)); }
@@ -159,7 +159,7 @@ internal sealed partial class Dashboard
         if (minionClosed || revision != minionRevision) return;
         if (next is null)
         {
-            minionStatus.Text = "Minion not loaded. " + error;
+            minionStatus.Text = "Companion not loaded. " + error;
             return;
         }
         minionSource = path;
@@ -185,7 +185,7 @@ internal sealed partial class Dashboard
         {
             var (next, error) = await Task.Run(() => TryMinion(path, folder));
             if (minionClosed || revision != minionRevision) return;
-            if (next is null) minionStatus.Text = "Keeping the last valid Minion. " + error;
+            if (next is null) minionStatus.Text = "Keeping the last valid companion. " + error;
             else ApplyMinion(next, preserveSelection: true);
         }
         finally { FinishMinionRead(); }
@@ -249,8 +249,8 @@ internal sealed partial class Dashboard
             pinPreview.IsChecked = false;
         poseList.Visibility = Visibility.Visible;
         pinPreview.Visibility = Visibility.Visible;
-        minionStatus.Text = model.Ignored == 0 ? $"Minion loaded · {model.Variants.Length} poses" :
-            $"Minion loaded · {model.Variants.Length} poses · {model.Ignored} unmapped PNGs ignored";
+        minionStatus.Text = model.Ignored == 0 ? $"Companion loaded · {model.Variants.Length} poses" :
+            $"Companion loaded · {model.Variants.Length} poses · {model.Ignored} unmapped PNGs ignored";
         RefreshReaction();
     }
 
@@ -293,28 +293,28 @@ internal sealed partial class Dashboard
     {
         if (minion is not { } model)
         {
-            minionStatus.Text = "Open a Minion folder or .minion archive first.";
+            minionStatus.Text = "Open a companion folder or .tomo package first.";
             return;
         }
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Filter = "Minion package (*.minion)|*.minion", AddExtension = true,
-            DefaultExt = ".minion", FileName = "companion.minion", OverwritePrompt = true
+            Filter = "Companion package (*.tomo)|*.tomo", AddExtension = true,
+            DefaultExt = MinionPackage.ArchiveExtension, FileName = "companion.tomo", OverwritePrompt = true
         };
         if (dialog.ShowDialog(SettingsOwner) != true) return;
         try
         {
             await Task.Run(() => model.Export(dialog.FileName));
-            if (!minionClosed) minionStatus.Text = "Minion exported. Local settings were not included.";
+            if (!minionClosed) minionStatus.Text = "Companion exported. Local settings were not included.";
         }
         catch (Exception ex) when (MinionPackage.IsInputError(ex))
-        { if (!minionClosed) minionStatus.Text = "Minion not exported. " + ex.Message; }
+        { if (!minionClosed) minionStatus.Text = "Companion not exported. " + ex.Message; }
     }
 
     internal async Task SmokeMinionAsync()
     {
         if (!smoke) throw new InvalidOperationException();
-        var root = Path.Combine(Path.GetTempPath(), "TomoHaven-Minions-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "TomoHaven-Companions-" + Guid.NewGuid().ToString("N"));
         var folder = Path.Combine(root, "fixture");
         Directory.CreateDirectory(folder);
         try
@@ -323,7 +323,7 @@ internal sealed partial class Dashboard
             byte[] data = png.ToArray();
             File.WriteAllBytes(Path.Combine(folder, "idle.png"), data);
             var lone = MinionPackage.Load(folder, true);
-            Expect(lone.Variants.Length == 1 && lone.Idle.Image.IsFrozen, "single PNG Minion");
+            Expect(lone.Variants.Length == 1 && lone.Idle.Image.IsFrozen, "single PNG companion");
             File.WriteAllBytes(Path.Combine(folder, "idle-2.png"), data);
             File.WriteAllBytes(Path.Combine(folder, "unmapped.png"), data);
             string manifest = Path.Combine(folder, "minion.json");
@@ -331,12 +331,29 @@ internal sealed partial class Dashboard
             File.WriteAllText(manifest, valid);
             var custom = MinionPackage.Load(folder, true);
             Expect(custom.Variants.Length == 2 && custom.Variants.Any(v => v.Weight == 3) && custom.Ignored == 1, "conventions, weight and ignored PNG");
-            string zip = Path.Combine(root, "sample.minion");
+            string zip = Path.Combine(root, "sample.tomo");
             custom.Export(zip);
+            using (var archive = System.IO.Compression.ZipFile.OpenRead(zip))
+                Expect(archive.GetEntry("companion.json") is not null && archive.GetEntry("minion.json") is null,
+                    "exports use the canonical companion manifest");
             var restored = MinionPackage.Load(zip, false);
             Expect(restored.Scale == custom.Scale && restored.AnchorX == 0 && restored.AnchorY == 0.5 &&
                 restored.Variants.Select(p => p.Weight).SequenceEqual(custom.Variants.Select(p => p.Weight)) && restored.Ignored == 0,
-                "validated archive round trip");
+                "validated .tomo round trip");
+            string legacy = Path.Combine(root, "legacy.minion");
+            using (var oldPack = System.IO.Compression.ZipFile.Open(legacy, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using (var pngEntry = oldPack.CreateEntry("idle.png").Open()) pngEntry.Write(data);
+                using var legacyManifest = new StreamWriter(oldPack.CreateEntry("minion.json").Open());
+                legacyManifest.Write("""{"version":1,"scale":0.75}""");
+            }
+            Expect(MinionPackage.IsArchivePath(legacy) && MinionPackage.IsArchivePath(zip) &&
+                MinionPackage.Load(legacy, false).Scale == .75, "legacy .minion with legacy manifest loads");
+            string conflicting = Path.Combine(folder, "companion.json");
+            File.WriteAllText(conflicting, """{"version":1}""");
+            try { MinionPackage.Load(folder, true); throw new InvalidOperationException("ambiguous manifests accepted"); }
+            catch (InvalidDataException) { }
+            File.Delete(conflicting);
             File.WriteAllText(manifest, """{"version":1,"poses":[{"file":"missing.png","state":"idle"}]}""");
             try { MinionPackage.Load(folder, true); throw new InvalidOperationException("missing pose file accepted"); }
             catch (InvalidDataException) { }

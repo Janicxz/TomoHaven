@@ -12,7 +12,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         if (args is ["--smoke-test", var reportPath]) return Smoke(reportPath);
-        if (args is ["--make-sample-minions", var directory]) return SampleMinions.Write(directory);
+        if (args is ["--make-sample-companions" or "--make-sample-minions", var directory]) return SampleMinions.Write(directory);
         var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
         var dashboard = new Dashboard();
         app.MainWindow = dashboard;
@@ -185,8 +185,8 @@ internal static class Program
                         var studioDraft = studio.SmokeDraft();
                         studio.Close();
                         Check(studioDraft.Idle.File == "idle.png" && studioDraft.Behavior.Routine == "idle" &&
-                            studioDraft.Behavior.Click.Text == "Studio example reply.", "Minion Studio UI draft");
-                        var studioFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".minion");
+                            studioDraft.Behavior.Click.Text == "Studio example reply.", "Companion Studio UI draft");
+                        var studioFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tomo");
                         try
                         {
                             studioDraft.Export(studioFile);
@@ -207,7 +207,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion Studio and character prompts, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, media endpoint changes, and build identity." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Companion Studio and character prompts, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, media endpoint changes, and build identity." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

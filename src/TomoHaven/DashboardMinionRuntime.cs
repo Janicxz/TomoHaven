@@ -34,7 +34,7 @@ internal sealed partial class Dashboard
         poseStage.MouseEnter += (_, _) => { if (minionOptions.Hover) OfferMinionCue(MinionCue.Hover); };
         pinPreview.Click += (_, _) => RefreshReaction();
         var controls = new StackPanel();
-        AddSwitch("Pause Minion", pausedMinion, v => { pausedMinion = v; RefreshReaction(); });
+        AddSwitch("Pause companion", pausedMinion, v => { pausedMinion = v; RefreshReaction(); });
         AddPref("Visual reactions and routines", minionOptions.Visual, v => minionOptions with { Visual = v });
         AddPref("React to clicks", minionOptions.Click, v => minionOptions with { Click = v });
         AddPref("React to hover", minionOptions.Hover, v => minionOptions with { Hover = v });
@@ -148,7 +148,7 @@ internal sealed partial class Dashboard
         localTime.DriveNamedTimerForSmoke(expected =>
         {
             if (!reactionBubble.IsVisible || reactionText.Text != expected)
-                throw new InvalidOperationException("The schedule event did not reach the visible Minion speech bubble.");
+                throw new InvalidOperationException("The schedule event did not reach the visible companion speech bubble.");
         });
     }
 

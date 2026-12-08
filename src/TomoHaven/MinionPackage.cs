@@ -16,6 +16,10 @@ internal sealed record MinionVariant(string State, string File, int Weight, Bitm
 
 internal sealed class MinionPackage
 {
+    internal const string ArchiveExtension = ".tomo";
+    internal const string LegacyArchiveExtension = ".minion";
+    internal const string ManifestName = "companion.json";
+    internal const string LegacyManifestName = "minion.json";
     internal const int MaxImageBytes = 12 * 1024 * 1024;
     private const int MaxFiles = 32, MaxManifest = 64 * 1024, MaxArchive = 32 * 1024 * 1024;
     private const long MaxPixels = 16_000_000;
@@ -64,6 +68,17 @@ internal sealed class MinionPackage
 
     private const FileAttributes RejectedAttributes = FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.Device;
 
+    internal static bool IsArchivePath(string path)
+    {
+        string extension = Path.GetExtension(path);
+        return extension.Equals(ArchiveExtension, StringComparison.OrdinalIgnoreCase) ||
+            extension.Equals(LegacyArchiveExtension, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsManifest(string name) =>
+        name.Equals(ManifestName, StringComparison.OrdinalIgnoreCase) ||
+        name.Equals(LegacyManifestName, StringComparison.OrdinalIgnoreCase);
+
     internal static MinionPackage Load(string source, bool folder)
     {
         string path = LocalPath(source);
@@ -71,7 +86,7 @@ internal sealed class MinionPackage
         int total = 0;
         void Add(string name, long length, Func<Stream> open)
         {
-            bool manifest = name.Equals("minion.json", StringComparison.OrdinalIgnoreCase);
+            bool manifest = IsManifest(name);
             if ((!manifest && (!FilePattern.IsMatch(name) || IsDevice(name))) ||
                 files.Count >= MaxFiles || length <= 0 ||
                 length > (manifest ? MaxManifest : MaxImageBytes) || length > MaxArchive - total || files.ContainsKey(name))
@@ -88,19 +103,18 @@ internal sealed class MinionPackage
             foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos())
             {
                 if (item is not FileInfo f || (f.Attributes & RejectedAttributes) != 0)
-                    throw Bad("Minion folders must contain only regular PNG files and an optional minion.json.");
+                    throw Bad("Companion folders must contain only regular PNG files and an optional companion.json (or legacy minion.json).");
                 Add(f.Name, f.Length, () => File.OpenRead(LocalPath(f.FullName)));
             }
         }
         else
         {
-            if (!Path.GetExtension(path).Equals(".minion", StringComparison.OrdinalIgnoreCase))
-                throw Bad("Choose a .minion archive.");
+            if (!IsArchivePath(path)) throw Bad("Choose a .tomo companion package or a legacy .minion package.");
             using var input = File.OpenRead(path);
-            if (input.Length is <= 0 or > MaxArchive) throw Bad("Minion archives must be at most 32 MiB.");
+            if (input.Length is <= 0 or > MaxArchive) throw Bad("Companion archives must be at most 32 MiB.");
             CheckZipEnd(input);
             using var zip = new ZipArchive(input, ZipArchiveMode.Read);
-            if (zip.Entries.Count > MaxFiles) throw Bad("Too many files in this Minion.");
+            if (zip.Entries.Count > MaxFiles) throw Bad("Too many files in this companion package.");
             foreach (var entry in zip.Entries)
             {
                 uint attrs = unchecked((uint)entry.ExternalAttributes);
@@ -119,7 +133,7 @@ internal sealed class MinionPackage
         // This flat format uses ordinary single-disk ZIP, without an archive comment.
         // Bound the central directory before ZipArchive materializes its entry list.
         Span<byte> end = stackalloc byte[22];
-        if (stream.Length < end.Length) throw Bad("Not a Minion ZIP.");
+        if (stream.Length < end.Length) throw Bad("Not a companion ZIP.");
         stream.Position = stream.Length - end.Length;
         stream.ReadExactly(end);
         uint size = BinaryPrimitives.ReadUInt32LittleEndian(end[12..]);
@@ -130,7 +144,7 @@ internal sealed class MinionPackage
             BinaryPrimitives.ReadUInt16LittleEndian(end[10..]) > MaxFiles || size > 65536 ||
             BinaryPrimitives.ReadUInt16LittleEndian(end[20..]) != 0 ||
             (long)start + size != stream.Length - end.Length)
-            throw Bad("Unsupported Minion ZIP structure.");
+            throw Bad("Unsupported companion ZIP structure.");
         stream.Position = 0;
     }
 
@@ -144,14 +158,20 @@ internal sealed class MinionPackage
 
     private static MinionPackage Build(Dictionary<string, byte[]> files)
     {
-        if (!files.ContainsKey("idle.png")) throw Bad("This Minion needs idle.png.");
+        if (!files.ContainsKey("idle.png")) throw Bad("This companion needs idle.png.");
         var mappings = new Dictionary<string, (string State, int Weight)>(StringComparer.OrdinalIgnoreCase)
         {
             ["idle.png"] = ("idle", 1)
         };
         double scale = 1, x = .5, y = 1;
         var behavior = MinionBehavior.Default;
-        if (files.TryGetValue("minion.json", out byte[]? json))
+        files.TryGetValue(ManifestName, out byte[]? json);
+        if (files.TryGetValue(LegacyManifestName, out byte[]? legacy))
+        {
+            if (json is not null) throw Bad("Use only one manifest: companion.json or legacy minion.json.");
+            json = legacy;
+        }
+        if (json is not null)
         {
             using var document = JsonDocument.Parse(json.AsMemory(), new JsonDocumentOptions { MaxDepth = 6 });
             var m = Fields(document.RootElement, "version", "scale", "anchorX", "anchorY", "poses", "behavior");
@@ -194,10 +214,10 @@ internal sealed class MinionPackage
             using var header = new MemoryStream(files[file], writable: false);
             var (width, height) = Pose.CheckHeader(header);
             pixels += (long)width * height;
-            if (pixels > MaxPixels) throw Bad("Minion images exceed the combined 16 MP limit.");
+            if (pixels > MaxPixels) throw Bad("Companion images exceed the combined 16 MP limit.");
         }
         var exported = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        if (json is not null) exported.Add("minion.json", json);
+        if (json is not null) exported.Add(ManifestName, json);
         var output = new List<MinionVariant>();
         foreach (var (file, (state, weight)) in mappings.OrderBy(x => x.Key, StringComparer.Ordinal))
         {
@@ -239,18 +259,18 @@ internal sealed class MinionPackage
                 throw Bad("Invalid Studio image name.");
         }
         static object Cue(MinionReply reply) => new { pose = reply.Pose, text = reply.Text };
-        files["minion.json"] = JsonSerializer.SerializeToUtf8Bytes(new
+        files[ManifestName] = JsonSerializer.SerializeToUtf8Bytes(new
         {
             version = 1, scale, anchorX = x, anchorY = y,
             poses = poses.Select(p => new { file = p.File, state = p.State, weight = p.Weight }).ToArray(),
-            behavior = new { routine = behavior.Routine, click = Cue(behavior.Click), hover = Cue(behavior.Hover), test = Cue(behavior.Test) }
+            behavior = new { routine = behavior.Routine, personality = behavior.Personality, click = Cue(behavior.Click), hover = Cue(behavior.Hover), test = Cue(behavior.Test) }
         }, new JsonSerializerOptions { WriteIndented = true });
         return Build(files);
     }
 
     private static MinionBehavior ReadBehavior(JsonElement json)
     {
-        var fields = Fields(json, "routine", "click", "hover", "test");
+        var fields = Fields(json, "routine", "personality", "click", "hover", "test");
         var defaults = MinionBehavior.Default;
         MinionReply Reply(string name, MinionReply fallback)
         {
@@ -259,8 +279,9 @@ internal sealed class MinionPackage
             return new(StringField(content, "pose"), StringField(content, "text"));
         }
         var result = new MinionBehavior(fields.ContainsKey("routine") ? StringField(fields, "routine") : defaults.Routine,
-            Reply("click", defaults.Click), Reply("hover", defaults.Hover), Reply("test", defaults.Test));
-        if (!result.Valid()) throw Bad("Invalid routine, pose, or plain-text reaction.");
+            Reply("click", defaults.Click), Reply("hover", defaults.Hover), Reply("test", defaults.Test),
+            fields.ContainsKey("personality") ? StringField(fields, "personality") : "");
+        if (!result.Valid()) throw Bad("Invalid personality, routine, pose, or plain-text reaction.");
         return result;
     }
 
@@ -284,8 +305,8 @@ internal sealed class MinionPackage
 
     internal void Export(string destination)
     {
-        if (!Path.GetExtension(destination).Equals(".minion", StringComparison.OrdinalIgnoreCase))
-            throw Bad("Use the .minion extension.");
+        if (!Path.GetExtension(destination).Equals(ArchiveExtension, StringComparison.OrdinalIgnoreCase))
+            throw Bad("Use the .tomo extension.");
         string full = Path.GetFullPath(destination);
         string dir = LocalPath(Path.GetDirectoryName(full)!);
         string temp = Path.Combine(dir, ".tomohaven-" + Guid.NewGuid().ToString("N") + ".tmp");

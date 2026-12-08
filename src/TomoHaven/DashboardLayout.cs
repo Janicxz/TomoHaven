@@ -244,7 +244,7 @@ internal sealed partial class Dashboard
 
         UpdateLayout();
         if (!metrics.GraphsVisibleByDefault || !localTime.SidebarCalendarReady || poseStage.ActualHeight <= 160)
-            throw new InvalidOperationException("The graph tiles, calendar, and expanded Minion view must be visible by default");
+            throw new InvalidOperationException("The graph tiles, calendar, and expanded companion view must be visible by default");
 
         var previous = layout;
         try
