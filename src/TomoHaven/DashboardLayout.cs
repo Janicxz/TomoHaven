@@ -14,8 +14,18 @@ internal sealed partial class Dashboard
     private readonly LayoutFiles layoutFiles = LayoutFiles.User();
     private LayoutDocument layout = LayoutDocument.Preset("Right sidebar");
     private readonly TextBlock layoutWarning = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
-    private readonly Grid settingsFallback = new() { Margin = new Thickness(4) };
+    private readonly Border settingsFallback = new()
+    {
+        Margin = new Thickness(4), Padding = new Thickness(8, 2, 4, 2), CornerRadius = new CornerRadius(8),
+        BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right
+    };
     private readonly Grid petCogSlot = new();
+    private readonly StackPanel sidebarControls = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly CheckBox pinSidebar = new()
+    {
+        Content = "Always on top", ToolTip = "Keep the dashboard above other windows",
+        Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center
+    };
     private readonly StackPanel settingsPanel = new() { Margin = new Thickness(18) };
     private readonly Button settingsCog = new() { Content = "⚙", FontSize = 18, Width = 34, Height = 32, Padding = new Thickness(0),
         HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, ToolTip = "Dashboard settings" };
@@ -69,6 +79,12 @@ internal sealed partial class Dashboard
 
         System.Windows.Automation.AutomationProperties.SetName(settingsCog, "Dashboard settings");
         settingsCog.Click += (_, _) => ShowDashboardSettings();
+        pinSidebar.Click += (_, _) => SetSidebarPin(pinSidebar.IsChecked == true);
+        sidebarControls.Children.Add(pinSidebar);
+        sidebarControls.Children.Add(settingsCog);
+        settingsFallback.SetResourceReference(Border.BackgroundProperty, ThemeVisual.SurfaceKey);
+        settingsFallback.SetResourceReference(Border.BorderBrushProperty, ThemeVisual.BorderKey);
+        layoutWarning.SetResourceReference(TextBlock.BackgroundProperty, ThemeVisual.SurfaceKey);
         panel.Children.Add(settingsFallback);
         panel.Children.Add(layoutWarning);
 
@@ -82,6 +98,26 @@ internal sealed partial class Dashboard
 
         panel.Children.Add(widgetArea);
         RenderLayout();
+    }
+
+    private void SetSidebarPin(bool enabled)
+    {
+        if (enabled == layout.AlwaysOnTop) return;
+        var next = layout with { AlwaysOnTop = enabled };
+        if (!smoke)
+        {
+            try { layoutFiles.Save(next); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                pinSidebar.IsChecked = layout.AlwaysOnTop;
+                layoutWarning.Text = "Couldn't save the always-on-top preference.";
+                return;
+            }
+        }
+        layout = next;
+        layoutWarning.Text = "";
+        Topmost = enabled;
+        if (!smoke) QueueLayoutReload();
     }
 
     private void ShowDashboardSettings()
@@ -195,10 +231,13 @@ internal sealed partial class Dashboard
         widgetArea.RowDefinitions.Clear();
         string[] names = [layout.First, layout.Second, layout.Third];
         petCogSlot.Children.Clear();
-        settingsFallback.Children.Clear();
+        settingsFallback.Child = null;
         bool hasCompanion = names.Contains("Companion");
         settingsFallback.Visibility = hasCompanion ? Visibility.Collapsed : Visibility.Visible;
-        (hasCompanion ? petCogSlot : settingsFallback).Children.Add(settingsCog);
+        if (hasCompanion) petCogSlot.Children.Add(sidebarControls);
+        else settingsFallback.Child = sidebarControls;
+        pinSidebar.IsChecked = layout.AlwaysOnTop;
+        Topmost = layout.AlwaysOnTop;
         for (int i = 0; i < names.Length; i++)
         {
             widgetArea.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -236,7 +275,8 @@ internal sealed partial class Dashboard
             (applied is not { } placed || !area.Contains(placed) || placed.Width >= area.Width || placed.Height >= area.Height))
             throw new InvalidOperationException($"Sidebar native placement: area {area}, applied {applied}");
         if (WindowState != WindowState.Normal || ShowInTaskbar || !settingsCog.IsVisible || settingsPanel.Parent is not null ||
-            !ReferenceEquals(settingsCog.Parent, petCogSlot) || settingsFallback.Visibility != Visibility.Collapsed)
+            !ReferenceEquals(sidebarControls.Parent, petCogSlot) || !pinSidebar.IsVisible ||
+            !ReferenceEquals(pinSidebar.Parent, settingsCog.Parent) || settingsFallback.Visibility != Visibility.Collapsed)
             throw new InvalidOperationException("Sidebar visibility or settings cog placement");
         if (Content is not ScrollViewer scroll || scroll.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled ||
             scroll.ScrollableWidth > 0.1)
@@ -246,13 +286,31 @@ internal sealed partial class Dashboard
         if (!metrics.GraphsVisibleByDefault || !localTime.SidebarCalendarReady || poseStage.ActualHeight <= 160)
             throw new InvalidOperationException("The graph tiles, calendar, and expanded companion view must be visible by default");
 
+        if (!AllowsTransparency || Background is not SolidColorBrush windowBrush ||
+            (!SystemParameters.HighContrast && windowBrush.Color.A != 0) ||
+            (SystemParameters.HighContrast && windowBrush.Color != SystemColors.WindowColor) ||
+            widgetBorders[0].Background is not SolidColorBrush { Color.A: 255 })
+            throw new InvalidOperationException("Sidebar chrome should be transparent except on cards and in high contrast");
+
         var previous = layout;
         try
         {
-            layout = LayoutDocument.Preset("Utility only");
+            if (Topmost || pinSidebar.IsChecked != false)
+                throw new InvalidOperationException("Always on top must be off by default");
+            pinSidebar.IsChecked = true;
+            pinSidebar.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (!Topmost || !layout.AlwaysOnTop)
+                throw new InvalidOperationException("Always-on-top checkbox did not pin the window");
+            pinSidebar.IsChecked = false;
+            pinSidebar.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (Topmost || layout.AlwaysOnTop)
+                throw new InvalidOperationException("Always-on-top checkbox did not unpin the window");
+
+            layout = LayoutDocument.Preset("Utility only") with { AlwaysOnTop = true };
             RenderLayout();
-            if (!ReferenceEquals(settingsCog.Parent, settingsFallback) || settingsFallback.Visibility != Visibility.Visible)
-                throw new InvalidOperationException("Utility-only layout must retain a visible settings cog");
+            if (!ReferenceEquals(settingsFallback.Child, sidebarControls) || settingsFallback.Visibility != Visibility.Visible ||
+                !pinSidebar.IsVisible || !settingsCog.IsVisible || !Topmost || pinSidebar.IsChecked != true)
+                throw new InvalidOperationException("Utility-only layout must retain both sidebar controls");
         }
         finally { layout = previous; RenderLayout(); }
     }

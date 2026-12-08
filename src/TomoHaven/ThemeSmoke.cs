@@ -47,15 +47,17 @@ internal sealed partial class Dashboard
     {
         if (!smoke || SystemParameters.HighContrast) return;
         var sample = ThemeDocument.Default.Set("Everyday", "Cyberpunk", false, null);
-        var editor = new ThemeSettings(sample, "Everyday", p => ThemeVisual.Apply(this, p)) { Owner = this, ShowActivated = false };
+        var editor = new ThemeSettings(sample, "Everyday", p => ThemeVisual.Apply(this, p, clearOuterBackground: true)) { Owner = this, ShowActivated = false };
         try
         {
             editor.Show();
             UpdateLayout();
             editor.UpdateLayout();
-            if (Background is not SolidColorBrush brush ||
-                !ThemePalette.TryColor(ThemePalette.Cyber.Background, out var expected) || brush.Color != expected)
-                throw new InvalidOperationException("Cyberpunk dashboard preview was not applied");
+            if (Background is not SolidColorBrush body || body.Color.A != 0)
+                throw new InvalidOperationException("Cyberpunk preview filled the transparent sidebar surround");
+            if (widgetBorders[0].Background is not SolidColorBrush card ||
+                !ThemePalette.TryColor(ThemePalette.Cyber.Surface, out var expected) || card.Color != expected)
+                throw new InvalidOperationException("Cyberpunk card background was not applied");
             settingsCog.ApplyTemplate();
             if (settingsCog.Background is not SolidColorBrush button ||
                 !ThemePalette.TryColor(ThemePalette.Cyber.Surface, out var surface) || button.Color != surface)

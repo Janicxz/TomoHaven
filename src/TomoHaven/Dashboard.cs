@@ -38,8 +38,8 @@ internal sealed partial class Dashboard : Window
         Height = WindowsNative.SidebarHeight;
         ShowInTaskbar = false;
         WindowStyle = WindowStyle.None;
+        AllowsTransparency = true;
         ResizeMode = ResizeMode.NoResize;
-        Topmost = false;
         ShowActivated = false;
 
         using (var stock = Pose.StockPng()) companion.Source = Pose.Load(stock);
