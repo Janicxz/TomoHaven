@@ -17,9 +17,15 @@ internal sealed partial class Dashboard
     private readonly Border settingsFallback = new()
     {
         Margin = new Thickness(4), Padding = new Thickness(8, 2, 4, 2), CornerRadius = new CornerRadius(8),
-        BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Right
+        BorderThickness = new Thickness(1)
     };
     private readonly Grid petCogSlot = new();
+    private readonly Grid sidebarHeader = new();
+    private readonly Border dragHandle = new()
+    {
+        Background = Brushes.Transparent, Cursor = System.Windows.Input.Cursors.SizeAll, ToolTip = "Drag to move sidebar",
+        Child = new TextBlock { Text = "⋮⋮", FontSize = 14, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }
+    };
     private readonly StackPanel sidebarControls = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly CheckBox pinSidebar = new()
     {
@@ -82,6 +88,12 @@ internal sealed partial class Dashboard
         pinSidebar.Click += (_, _) => SetSidebarPin(pinSidebar.IsChecked == true);
         sidebarControls.Children.Add(pinSidebar);
         sidebarControls.Children.Add(settingsCog);
+        sidebarHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        sidebarHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(sidebarControls, 1);
+        sidebarHeader.Children.Add(dragHandle);
+        sidebarHeader.Children.Add(sidebarControls);
+        dragHandle.MouseLeftButtonDown += MoveSidebar;
         settingsFallback.SetResourceReference(Border.BackgroundProperty, ThemeVisual.SurfaceKey);
         settingsFallback.SetResourceReference(Border.BorderBrushProperty, ThemeVisual.BorderKey);
         layoutWarning.SetResourceReference(TextBlock.BackgroundProperty, ThemeVisual.SurfaceKey);
@@ -234,8 +246,8 @@ internal sealed partial class Dashboard
         settingsFallback.Child = null;
         bool hasCompanion = names.Contains("Companion");
         settingsFallback.Visibility = hasCompanion ? Visibility.Collapsed : Visibility.Visible;
-        if (hasCompanion) petCogSlot.Children.Add(sidebarControls);
-        else settingsFallback.Child = sidebarControls;
+        if (hasCompanion) petCogSlot.Children.Add(sidebarHeader);
+        else settingsFallback.Child = sidebarHeader;
         pinSidebar.IsChecked = layout.AlwaysOnTop;
         Topmost = layout.AlwaysOnTop;
         for (int i = 0; i < names.Length; i++)
@@ -275,7 +287,7 @@ internal sealed partial class Dashboard
             (applied is not { } placed || !area.Contains(placed) || placed.Width >= area.Width || placed.Height >= area.Height))
             throw new InvalidOperationException($"Sidebar native placement: area {area}, applied {applied}");
         if (WindowState != WindowState.Normal || ShowInTaskbar || !settingsCog.IsVisible || settingsPanel.Parent is not null ||
-            !ReferenceEquals(sidebarControls.Parent, petCogSlot) || !pinSidebar.IsVisible ||
+            !ReferenceEquals(sidebarHeader.Parent, petCogSlot) || !pinSidebar.IsVisible || !dragHandle.IsVisible ||
             !ReferenceEquals(pinSidebar.Parent, settingsCog.Parent) || settingsFallback.Visibility != Visibility.Collapsed)
             throw new InvalidOperationException("Sidebar visibility or settings cog placement");
         if (Content is not ScrollViewer scroll || scroll.HorizontalScrollBarVisibility != ScrollBarVisibility.Disabled ||
@@ -308,9 +320,9 @@ internal sealed partial class Dashboard
 
             layout = LayoutDocument.Preset("Utility only") with { AlwaysOnTop = true };
             RenderLayout();
-            if (!ReferenceEquals(settingsFallback.Child, sidebarControls) || settingsFallback.Visibility != Visibility.Visible ||
-                !pinSidebar.IsVisible || !settingsCog.IsVisible || !Topmost || pinSidebar.IsChecked != true)
-                throw new InvalidOperationException("Utility-only layout must retain both sidebar controls");
+            if (!ReferenceEquals(settingsFallback.Child, sidebarHeader) || settingsFallback.Visibility != Visibility.Visible ||
+                !pinSidebar.IsVisible || !settingsCog.IsVisible || !dragHandle.IsVisible || !Topmost || pinSidebar.IsChecked != true)
+                throw new InvalidOperationException("Utility-only layout must retain the drag handle and sidebar controls");
         }
         finally { layout = previous; RenderLayout(); }
     }

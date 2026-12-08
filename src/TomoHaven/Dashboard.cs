@@ -1,11 +1,13 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
 
 namespace TomoHaven;
 
@@ -27,7 +29,7 @@ internal sealed partial class Dashboard : Window
     private readonly bool smoke;
     private Drawing.Rectangle? applied;
     private HwndSource? source;
-    private bool registered;
+    private bool registered, draggingSidebar;
     private const int ToggleId = 1;
 
     internal Dashboard(bool smoke = false)
@@ -140,17 +142,52 @@ internal sealed partial class Dashboard : Window
 
     private void PlaceOnDisplay()
     {
-        if (source is not { IsDisposed: false }) return;
+        if (draggingSidebar || source is not { IsDisposed: false }) return;
         var now = DateTimeOffset.UtcNow;
         if (now >= displayRefreshAt)
         {
             availableDisplays = WindowsNative.Displays();
             displayRefreshAt = now.AddSeconds(5);
         }
-        var screen = WindowsNative.ResolveDisplay(availableDisplays, layout.Monitor)?.Screen;
-        if (screen is null || screen.WorkingArea is not { Width: > 0, Height: > 0 } area) return;
-        var target = WindowsNative.SidebarBounds(area, WindowsNative.DisplayDpi(area));
+        var display = WindowsNative.ResolveDisplay(availableDisplays, layout.Monitor, layout.Position);
+        if (display?.Screen is not { } screen || screen.WorkingArea is not { Width: > 0, Height: > 0 } area) return;
+        var position = string.Equals(display.Id, layout.Position?.DisplayId, StringComparison.OrdinalIgnoreCase) ? layout.Position : null;
+        var target = WindowsNative.SidebarBounds(area, WindowsNative.DisplayDpi(area), position);
         if (applied != target && WindowsNative.Place(source.Handle, target)) applied = target;
+    }
+
+    private void MoveSidebar(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != System.Windows.Input.MouseButtonState.Pressed || draggingSidebar ||
+            source is not { IsDisposed: false } window || WindowsNative.WindowBounds(window.Handle) is not { } before)
+            return;
+        e.Handled = true;
+        draggingSidebar = true;
+        try { DragMove(); }
+        catch (InvalidOperationException) when (e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) { return; }
+        finally { draggingSidebar = false; }
+
+        if (window.IsDisposed || WindowsNative.WindowBounds(window.Handle) is not { } after || after == before) return;
+        availableDisplays = WindowsNative.Displays();
+        var destination = Forms.Screen.FromRectangle(after);
+        var display = availableDisplays.FirstOrDefault(d => d.Screen?.DeviceName == destination.DeviceName);
+        if (display?.Id is not { Length: > 0 } id || destination.WorkingArea is not { Width: > 0, Height: > 0 } work)
+        {
+            applied = null;
+            PlaceOnDisplay();
+            return;
+        }
+
+        layout = layout with { Position = WindowsNative.CaptureSidebarPosition(id, work, WindowsNative.DisplayDpi(work), after.Location) };
+        applied = null;
+        PlaceOnDisplay(); // resize for the destination DPI and clamp to its work area
+        layoutWarning.Text = "";
+        if (!smoke)
+        {
+            try { layoutFiles.Save(layout); QueueLayoutReload(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { layoutWarning.Text = "Couldn't save the new sidebar position."; }
+        }
     }
 
     private void Refresh()
