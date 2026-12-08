@@ -19,6 +19,7 @@ internal static class Program
         using var menu = new Forms.ContextMenuStrip();
         menu.Items.Add("Show / hide dashboard", null, (_, _) => dashboard.Toggle());
         dashboard.AddProfileTrayMenu(menu);
+        menu.Items.Add("Info…", null, (_, _) => dashboard.ShowBuildInfo());
         menu.Items.Add("Exit TomoHaven", null, (_, _) => app.Shutdown());
         using var tray = new Forms.NotifyIcon
         {
@@ -42,6 +43,7 @@ internal static class Program
             }
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            BuildInfo.Current.VerifyExpected();
             using var png = Pose.StockPng();
             var pose = Pose.Load(png);
             Check(pose.IsFrozen && pose.PixelWidth == 14 && pose.PixelHeight == 10, "stock PNG decode");
@@ -164,6 +166,7 @@ internal static class Program
                         Check(dashboard.TelemetryRendered, "system widget rendered");
                         Check(dashboard.ProfilesRendered, "profile picker and quick actions rendered");
                         dashboard.VerifySidebar();
+                        dashboard.VerifyBuildInfo();
                         Check(dashboard.LocalTimeRendered, "clock, calendar and timer render");
                         var hiddenWidget = new TelemetryWidget();
                         SystemSample? hiddenSample = null;
@@ -204,7 +207,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion Studio and character prompts, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, and media endpoint changes." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion Studio and character prompts, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, media endpoint changes, and build identity." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)

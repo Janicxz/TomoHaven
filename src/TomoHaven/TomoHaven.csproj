@@ -9,5 +9,16 @@
     <PlatformTarget>x64</PlatformTarget>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ProductVersionFile>$(MSBuildProjectDirectory)/../../VERSION</ProductVersionFile>
+    <Version>$([System.IO.File]::ReadAllText('$(ProductVersionFile)').Trim())</Version>
+    <TomoHavenCommit Condition="'$(TomoHavenCommit)' == ''">Unknown</TomoHavenCommit>
+    <TomoHavenBuildId Condition="'$(TomoHavenBuildId)' == ''">Local</TomoHavenBuildId>
+    <TomoHavenChannel Condition="'$(TomoHavenChannel)' == ''">Local</TomoHavenChannel>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="TomoHavenVersion" Value="$(Version)" />
+    <AssemblyMetadata Include="TomoHavenCommit" Value="$(TomoHavenCommit)" />
+    <AssemblyMetadata Include="TomoHavenBuildId" Value="$(TomoHavenBuildId)" />
+    <AssemblyMetadata Include="TomoHavenChannel" Value="$(TomoHavenChannel)" />
+  </ItemGroup>
 </Project>

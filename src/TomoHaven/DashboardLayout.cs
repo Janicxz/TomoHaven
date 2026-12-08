@@ -58,6 +58,7 @@ internal sealed partial class Dashboard
         InitTheme(settingsPanel, actions);
         if (firstRunTheme && !File.Exists(new ThemeFiles(layoutFiles.Folder).Location) && string.IsNullOrEmpty(themeNotice.Text))
             themes = ThemeDocument.FirstRun;
+        AddButton(actions, "_Info…", ShowBuildInfo);
         AddButton(actions, "_Hide to tray", () => { settingsWindow?.Close(); Hide(); });
         AddButton(actions, "E_xit", () => Application.Current.Shutdown());
         settingsPanel.Children.Add(actions);
