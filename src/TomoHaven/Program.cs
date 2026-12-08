@@ -194,9 +194,7 @@ internal static class Program
                             Check(roundtrip.Behavior == studioDraft.Behavior && roundtrip.Variants.Length == 1, "Studio portable behavior round trip");
                         }
                         finally { File.Delete(studioFile); }
-                        dashboard.Trigger();
-                        Check(dashboard.ReactionRendered, "synthetic event rendered above the companion");
-                        dashboard.VerifyTimerBubble();
+                        dashboard.VerifySpeechOverlay();
                         dashboard.Toggle();
                         Check(!dashboard.IsVisible, "dashboard hidden");
                         dashboard.Toggle();

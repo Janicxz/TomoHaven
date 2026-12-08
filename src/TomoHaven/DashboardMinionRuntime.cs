@@ -152,8 +152,26 @@ internal sealed partial class Dashboard
         });
     }
 
-    internal bool ReactionRendered => companion.Source is not null && reactionBubble.IsVisible && reactionText.IsVisible &&
-        reactionBubble.Parent is StackPanel card &&
-        card.Children.Cast<UIElement>().FirstOrDefault(child => child is Viewbox box && ReferenceEquals(box.Child, poseStage)) is { } stage &&
-        card.Children.IndexOf(reactionBubble) < card.Children.IndexOf(stage) && minionFrame.Text == "Companion reaction: hello!";
+    internal void VerifySpeechOverlay()
+    {
+        if (!smoke || Content is not ScrollViewer scroll) return;
+        PaintMinionFrame(minionFrame with { Text = null });
+        UpdateLayout();
+        var originalPosition = poseStage.TranslatePoint(new Point(0, 0), this);
+        double originalExtent = scroll.ExtentHeight;
+        double originalHeight = ActualHeight;
+        var originalScrollbar = scroll.ComputedVerticalScrollBarVisibility;
+
+        Trigger();
+        if (!reactionBubble.IsVisible || reactionText.Text != "Companion reaction: hello!")
+            throw new InvalidOperationException("The reaction did not appear over the companion.");
+        VerifyTimerBubble();
+        UpdateLayout();
+        var speechPosition = reactionBubble.TranslatePoint(new Point(0, 0), this);
+        var stagePosition = poseStage.TranslatePoint(new Point(0, 0), this);
+        if (Math.Abs(scroll.ExtentHeight - originalExtent) > 0.1 || Math.Abs(ActualHeight - originalHeight) > 0.1 ||
+            (stagePosition - originalPosition).Length > 0.1 || scroll.ComputedVerticalScrollBarVisibility != originalScrollbar ||
+            speechPosition.Y >= stagePosition.Y + poseStage.ActualHeight)
+            throw new InvalidOperationException("Displaying a speech bubble changed the sidebar layout or missed the sprite.");
+    }
 }
