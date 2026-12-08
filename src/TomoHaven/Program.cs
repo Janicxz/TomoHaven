@@ -160,6 +160,7 @@ internal static class Program
                         dashboard.CaptureThemeSmoke(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report))!, "theme-previews"));
                         await MediaAudioTests.Run();
                         await dashboard.SmokeMinionAsync();
+                        CharacterPromptPane.Smoke();
                         var studio = new MinionStudio(null);
                         var studioDraft = studio.SmokeDraft();
                         studio.Close();
@@ -187,7 +188,7 @@ internal static class Program
             int exit = app.Run();
             if (failure is not null) throw failure;
             Check(exit == 0, "dispatcher shutdown");
-            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion Studio, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, and media endpoint changes." + Environment.NewLine);
+            File.WriteAllText(report, "PASS: WPF startup, dashboard lifecycle, PNG import, Minion Studio and character prompts, package round-trip and hot reload, seeded routines and companion reactions, CPU/RAM, clock/calendar, time zones, countdown, and layout storage/recovery, profile and theme validation, native/synthetic telemetry, sustained resource reactions, and media endpoint changes." + Environment.NewLine);
             return 0;
         }
         catch (Exception ex)
