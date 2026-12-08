@@ -35,6 +35,7 @@ internal static class ThemeVisual
         {
             foreach (Type t in StyledTypes) window.Resources.Remove(t);
             window.Resources.Remove(FocusKey);
+            window.Resources.Remove(typeof(Calendar));
             window.SetResourceReference(Control.BackgroundProperty, SystemColors.WindowBrushKey);
             window.SetResourceReference(Control.ForegroundProperty, SystemColors.WindowTextBrushKey);
             window.SetResourceReference(Control.FontFamilyProperty, SystemFonts.MessageFontFamilyKey);
@@ -66,6 +67,7 @@ internal static class ThemeVisual
         var focus = new Style(typeof(Control));
         focus.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(Control)) { VisualTree = adorner }));
         window.Resources[FocusKey] = focus;
+        window.Resources[typeof(Calendar)] = CalendarTheme.CalendarStyle;
         controlStyles ??= (ResourceDictionary)System.Windows.Markup.XamlReader.Parse(ControlStyles);
         foreach (Type t in StyledTypes)
             if (!ReferenceEquals(window.Resources[t], controlStyles[t])) window.Resources[t] = controlStyles[t];

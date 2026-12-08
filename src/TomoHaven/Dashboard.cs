@@ -41,6 +41,8 @@ internal sealed partial class Dashboard : Window
         RenderOptions.SetBitmapScalingMode(companion, BitmapScalingMode.NearestNeighbor);
         var panel = new StackPanel { Margin = new Thickness(8) };
         media.MuteChanged += muted => { microphoneMuted = muted; RefreshReaction(); };
+        localTime.StyleSettingsWindow = StyleDialog;
+        if (!smoke) localTime.SetAgendaStore(new LocalAgendaStore(Path.Combine(layoutFiles.Folder, "agenda.json")));
         InitLayout(panel);
         Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };

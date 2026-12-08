@@ -44,6 +44,7 @@ internal static class Program
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             BuildInfo.Current.VerifyExpected();
+            LocalTimeWidgets.TestNamedTimerAndAgenda();
             using var png = Pose.StockPng();
             var pose = Pose.Load(png);
             Check(pose.IsFrozen && pose.PixelWidth == 14 && pose.PixelHeight == 10, "stock PNG decode");
